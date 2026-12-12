@@ -1,8 +1,8 @@
 {
-  "name": "BullionBidder",
-  "short_name": "BullionBidder",
-  "start_url": "/BullionBidder/",
-  "scope": "/BullionBidder/",
+  "name": "Troy-O'z Tracker",
+  "short_name": "TroyOz Tracker",
+  "start_url": "/TroyOz-Tracker/",
+  "scope": "/TroyOz-Tracker/",
   "display": "standalone",
   "background_color": "#04070d",
   "theme_color": "#04070d",

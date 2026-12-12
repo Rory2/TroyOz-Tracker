@@ -11,16 +11,16 @@
     <link rel="apple-touch-icon" href="./icon-512.png">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" id="mth" content="#04070d">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=47">
-    <title>Bullion-Bidder</title>
+    <link rel="stylesheet" type="text/css" href="styles.css?v=67">
+    <title>Troy-O'z Tracker</title>
 </head>
 
 <body id="app">
     <!--==HDR==-->
     <header class="hdr">
-        <div class="gsr" title="Live Gold-to-Silver Ratio (Au ÷ Ag)"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
+        <div class="gsr" role="button" tabindex="0" aria-label="Open personal collection" title="Tap or hold to open your personal collection"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
         <div class="tw" id="tw" onclick="if(!lpF)togSplit()">
-            <h1 class="ttl">TroyMelt</h1>
+            <h1 class="ttl">Troy-O'z Tracker</h1>
             <div class="tul"></div>
             <div class="tug"></div>
         </div>
@@ -29,8 +29,8 @@
     <!--==SPOT==-->
     <div class="sbar">
         <div class="sps">
-            <div class="sp ag"><span class="dot" id="dag"></span>Ag: <span id="sag">$41.54</span></div>
-            <div class="sp au"><span class="dot" id="dau"></span>Au: <span id="sau">$3,580.76</span></div>
+            <div class="sp ag"><span class="dot" id="dag"></span>Ag: <span id="sag">$--.--</span></div>
+            <div class="sp au"><span class="dot" id="dau"></span>Au: <span id="sau">$-,---.--</span></div>
         </div>
         <div class="sac"><button type="button" class="mbtn" id="usbtn" onclick="if(!lpF)useSpot()" title="Tap: Use Spot · Hold: Profit / Premium Offset"><span>Use Spot</span><span class="mic">±%</span></button><button type="button" class="mbtn" id="sbtn" onclick="syncSpot()"><span>Sync</span><span class="mic">↻</span></button></div>
     </div>
@@ -84,19 +84,22 @@
         <div class="mcrd" onclick="event.stopPropagation()">
             <div class="mhd">
                 <div class="mtt" id="mtt"></div>
-                <div style="display:flex;align-items:center;gap:6px"><span class="msbdg" id="mbdg"></span><button type="button" class="mcls" onclick="clsM()">×</button></div>
+                <div class="mhd-meta"><span class="msbdg" id="mbdg"></span><div id="mhactions" class="mhactions"></div><button type="button" class="mcls" onclick="clsM()" aria-label="Close dialog">×</button></div>
             </div>
             <div class="mlst" id="mlst"></div>
         </div>
     </div>
     <!--==INSTALL BANNER==-->
     <div id="instBnr" style="display:none">
-        <span id="instTxt">Install TroyMelt app</span>
+        <span id="instTxt">Install Troy-O'z Tracker app</span>
         <button id="instBtn" type="button">Install</button>
         <button id="instCls" type="button" aria-label="Close">✕</button>
     </div>
-    <script src="bb-database.js?v=47"></script>
-    <script src="app.js?v=52"></script>
+    <script src="bb-database.js?v=69"></script>
+    <script src="collection-core.js?v=69"></script>
+    <script src="collection-store.js?v=69"></script>
+    <script src="app.js?v=69"></script>
+    <script src="collection-ui.js?v=69"></script>
 </body>
 
 </html>

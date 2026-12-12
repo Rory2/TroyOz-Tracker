@@ -1,0 +1,1213 @@
+(function (root) {
+  const core = root.CollectionCore;
+  const store = root.CollectionStore;
+  const formLabels = {
+    loose: 'Loose',
+    roll: 'Roll',
+    tube: 'Tube',
+    'assay-card': 'Assay / card',
+    'combi-strip': 'CombiBar strip',
+    'combi-sheet': 'CombiBar sheet',
+    'graded-holder': 'Slabbed',
+    other: 'Other package'
+  };
+  const formCountNames = {
+    loose: ['loose', 'loose'],
+    roll: ['roll', 'rolls'],
+    tube: ['tube', 'tubes'],
+    'assay-card': ['assay card', 'assay cards'],
+    'combi-strip': ['CombiBar strip', 'CombiBar strips'],
+    'combi-sheet': ['CombiBar sheet', 'CombiBar sheets'],
+    'graded-holder': ['slab', 'slabs'],
+    other: ['other package', 'other packages']
+  };
+  const formCountOrder = ['roll', 'tube', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other', 'loose'];
+  const CUSTOM_CLASSIFICATION = '__custom__';
+  const WEIGHT_PRESETS = {
+    gold: [
+      ['1/1000 ozt', 0.001, 'ozt'],
+      ['1/500 ozt', 0.002, 'ozt'],
+      ['1/200 ozt', 0.005, 'ozt'],
+      ['1/100 ozt', 0.01, 'ozt'],
+      ['1/20 ozt', 0.05, 'ozt'],
+      ['1/10 ozt', 0.1, 'ozt'],
+      ['1/4 ozt', 0.25, 'ozt'],
+      ['1/2 ozt', 0.5, 'ozt'],
+      ['1 ozt', 1, 'ozt'],
+      ['1 g', 1, 'g'],
+      ['2.5 g', 2.5, 'g'],
+      ['5 g', 5, 'g'],
+      ['10 g', 10, 'g'],
+      ['20 g', 20, 'g']
+    ],
+    silver: [
+      ['1/10 ozt', 0.1, 'ozt'],
+      ['1/4 ozt', 0.25, 'ozt'],
+      ['1/2 ozt', 0.5, 'ozt'],
+      ['1 ozt', 1, 'ozt'],
+      ['2 ozt', 2, 'ozt'],
+      ['5 ozt', 5, 'ozt'],
+      ['10 ozt', 10, 'ozt'],
+      ['100 g', 100, 'g'],
+      ['250 g', 250, 'g'],
+      ['500 g', 500, 'g'],
+      ['1 kg', 1000, 'g']
+    ]
+  };
+  let entries = [];
+  let batches = [];
+  let pendingBasket = [];
+  let importedBackup = null;
+  let ratioBasis = 'melt';
+  let valuationRows = new Map();
+  let collectionFilter = null;
+  let categoryExpanded = false;
+  let worker = null;
+  let requestId = 0;
+  const pendingRequests = new Map();
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+  }
+
+  function currency(value) {
+    return core.formatCurrency(value);
+  }
+
+  function moneyInputValue(value) {
+    return value == null || value === '' ? '' : currency(Number(value));
+  }
+
+  function parsedMoneyInput(raw) {
+    const text = String(raw || '').trim();
+    if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$|^\$?\.\d+$/.test(text)) return null;
+    const value = Number(text.replace(/[$,]/g, ''));
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  function moneyField(name, label, value, labelAttribute) {
+    const rawValue = value == null || value === '' ? '' : String(value);
+    const labelMarkup = labelAttribute ? `<span ${labelAttribute}>${escapeHtml(label)}</span>` : escapeHtml(label);
+    return `<label class="pc-field">${labelMarkup}<input name="${name}" type="text" inputmode="decimal" value="${escapeHtml(moneyInputValue(value))}" data-pc-money${rawValue ? ` data-pc-raw-value="${escapeHtml(rawValue)}"` : ''}></label>`;
+  }
+
+  function finenessLabel(value) {
+    return value == null ? '' : `${(value * 100).toLocaleString('en-US', { maximumFractionDigits: 4 })}% fine`;
+  }
+
+  function makeId(prefix) {
+    if (root.crypto && typeof root.crypto.randomUUID === 'function') return `${prefix}-${root.crypto.randomUUID()}`;
+    if (root.crypto && typeof root.crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      root.crypto.getRandomValues(bytes);
+      return `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+    }
+    throw new Error('Secure ID generation is unavailable in this browser.');
+  }
+
+  function ensureWorker() {
+    if (!root.Worker) throw new Error('Web Workers are unavailable; collection valuation cannot run.');
+    if (worker) return worker;
+    worker = new root.Worker('./collection-worker.js');
+    worker.addEventListener('message', (event) => {
+      const request = pendingRequests.get(event.data && event.data.requestId);
+      if (!request) return;
+      pendingRequests.delete(event.data.requestId);
+      if (event.data.error) request.reject(new Error(event.data.error));
+      else request.resolve(event.data.result);
+    });
+    worker.addEventListener('error', (event) => {
+      const error = new Error(event.message || 'The collection valuation worker failed.');
+      pendingRequests.forEach((request) => request.reject(error));
+      pendingRequests.clear();
+      worker.terminate();
+      worker = null;
+    });
+    return worker;
+  }
+
+  function calculateInWorker() {
+    const activeWorker = ensureWorker();
+    const id = ++requestId;
+    return new Promise((resolve, reject) => {
+      pendingRequests.set(id, { resolve, reject });
+      activeWorker.postMessage({
+        requestId: id,
+        entries,
+        spots: root.getCollectionSpotSnapshot()
+      });
+    });
+  }
+
+  function show(title, badge, html, withCollectionActions) {
+    root.shwM(title, badge, html);
+    const modalCard = document.querySelector('#lpm .mcrd');
+    const headerActions = document.getElementById('mhactions');
+    modalCard.classList.toggle('pc-modal', title === 'Personal Collection');
+    headerActions.innerHTML = withCollectionActions
+      ? '<button type="button" class="pc-header-pill" data-pc-action="select-import">Import</button><button type="button" class="pc-header-pill" data-pc-action="export">Export</button>'
+      : '';
+  }
+
+  function errorHtml(error) {
+    return `<div class="pc-error" role="alert">${escapeHtml(error && error.message ? error.message : error)}</div>`;
+  }
+
+  async function loadCollection() {
+    const result = await store.getAll();
+    entries = result.entries.map((entry) => core.validateEntry(entry));
+    batches = result.batches;
+  }
+
+  function formName(form) {
+    return formLabels[form] || 'Other';
+  }
+
+  function formCountSummary(formCounts) {
+    return formCountOrder
+      .filter((form) => formCounts[form] > 0)
+      .map((form) => {
+        const count = formCounts[form];
+        const names = formCountNames[form];
+        return `${count.toLocaleString('en-US')} ${count === 1 ? names[0] : names[1]}`;
+      })
+      .join(' - ');
+  }
+
+  function entryCard(entry) {
+    const row = valuationRows.get(entry.id);
+    const cost = row ? row.cost : entry.purchaseCostPerUnit * entry.quantity;
+    const retailValue = row ? row.retailValue : (entry.collectorValuePerUnit == null ? null : entry.collectorValuePerUnit * entry.quantity);
+    const retailStatus = !row ? 'is-neutral' :
+      row.melt > cost ? 'is-ahead' :
+        row.melt < cost ? 'is-behind' : 'is-neutral';
+    const quantity = entry.quantity === 1 ? '' : `${entry.quantity} × `;
+    const packageLabel = entry.form === 'loose' ? 'loose' : formName(entry.form).toLowerCase();
+    const packageCount = entry.unitsPerPackage > 1 ? ` · ${entry.unitsPerPackage} pieces each` : '';
+    return `<button type="button" class="pc-entry ${entry.metal === 'gold' ? 'is-au' : 'is-ag'}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
+      <span class="pc-entry-main">
+        <span class="pc-entry-head"><b>${escapeHtml(entry.name)}</b></span>
+        <span class="pc-entry-meta">${escapeHtml(`${quantity}${packageLabel}${packageCount}`)}</span>
+      </span>
+      <span class="pc-entry-values" aria-label="Melt ${row ? currency(row.melt) : 'unavailable'}, cost ${currency(cost)}, retail ${retailValue == null ? 'not recorded' : currency(retailValue)}">
+        <span class="pc-entry-melt">${row ? currency(row.melt) : ''}</span>
+        <span class="pc-entry-cost">${currency(cost)}</span>
+        <span class="pc-entry-retail ${retailStatus}">${retailValue == null ? '—' : currency(retailValue)}</span>
+      </span>
+    </button>`;
+  }
+
+  function summaryMarkup(result) {
+    const totals = result.totals;
+    const itemCount = result.combined.entries;
+    const valuedCount = result.combined.retailEntries;
+    return `<div class="pc-summary">
+      <div class="pc-summary-item is-ag"><span>Silver melt</span><b>${currency(totals.silver.melt)}</b><small>${totals.silver.fineOzt.toFixed(4)} ozt</small></div>
+      <div class="pc-summary-item is-au"><span>Gold melt</span><b>${currency(totals.gold.melt)}</b><small>${totals.gold.fineOzt.toFixed(4)} ozt</small></div>
+      <div class="pc-summary-item"><span>Total cost</span><b>${currency(result.combined.cost)}</b><small>${itemCount.toLocaleString('en-US')} ${itemCount === 1 ? 'Item' : 'Items'} Total</small></div>
+      <div class="pc-summary-item"><span>Total retail value</span><b>${currency(result.combined.retailValue)}</b><small>${valuedCount.toLocaleString('en-US')} With Values</small></div>
+    </div>`;
+  }
+
+  function filterAttributes(filter, level) {
+    return `data-pc-filter-level="${level}" data-pc-filter-metal="${escapeHtml(filter.metal)}"${filter.category == null ? '' : ` data-pc-filter-category="${escapeHtml(filter.category)}"`}${filter.type == null ? '' : ` data-pc-filter-type="${escapeHtml(filter.type)}"`}${filter.hasVariant ? ` data-pc-filter-has-variant="true" data-pc-filter-variant="${escapeHtml(filter.variant)}"` : ''}`;
+  }
+
+  function filterMatches(left, right) {
+    return !!left && !!right &&
+      left.metal === right.metal &&
+      (left.category || null) === (right.category || null) &&
+      (left.type || null) === (right.type || null) &&
+      !!left.hasVariant === !!right.hasVariant &&
+      (!left.hasVariant || (left.variant || '') === (right.variant || ''));
+  }
+
+  function breakdownNodeMarkup(node, level, metal, category, type) {
+    const counts = formCountSummary(node.formCounts);
+    const value = `<span class="pc-category-value"><small>${escapeHtml(counts)}</small><b>${currency(node.melt)}</b></span>`;
+    const label = escapeHtml(node.label);
+    const filter = {
+      metal,
+      category: level === 0 ? node.label : category,
+      type: level === 1 ? node.label : type,
+      hasVariant: level === 2,
+      variant: level === 2 && !node.unclassified ? node.label : ''
+    };
+    const filterLevel = level === 0 ? 'category' : level === 1 ? 'type' : 'variant';
+    const selected = filterMatches(collectionFilter, filter);
+    const filterAttrs = filterAttributes(filter, filterLevel);
+    const selectionClass = selected ? ' is-selected' : '';
+    if (!node.children.length) {
+      return `<button type="button" class="pc-category-row pc-category-select is-leaf is-level-${level}${selectionClass}" ${filterAttrs} aria-pressed="${selected}"><span class="pc-category-name"><span class="pc-category-label">${label}</span></span>${value}</button>`;
+    }
+    const panelId = `pc-breakdown-${++breakdownPanelId}`;
+    return `<div class="pc-breakdown-node is-level-${level}">
+      <div class="pc-category-line">
+        <button type="button" class="pc-category-row pc-category-select${selectionClass}" ${filterAttrs} aria-pressed="${selected}">
+          <span class="pc-category-name"><span class="pc-category-label">${label}</span></span>${value}
+        </button>
+        <button type="button" class="pc-category-toggle" data-pc-breakdown-toggle data-pc-breakdown-label="${label}" aria-expanded="false" aria-controls="${panelId}" aria-label="Expand ${label}">
+          <span class="pc-category-caret" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div class="pc-category-children" id="${panelId}" hidden>${node.children.map((child) => breakdownNodeMarkup(child, level + 1, metal, filter.category, filter.type)).join('')}</div>
+    </div>`;
+  }
+
+  let breakdownPanelId = 0;
+  let ratioHoldTimer = null;
+  let ratioHoldStart = null;
+  let ratioHoldFired = false;
+
+  function ratioValue(result, metal) {
+    if (ratioBasis === 'fineOzt') return result.totals[metal].fineOzt;
+    if (ratioBasis === 'retail') return result.totals[metal].retailValue;
+    if (ratioBasis === 'pieces') return result.totals[metal].pieces;
+    return result.totals[metal].melt;
+  }
+
+  function ratioMarkup(result) {
+    const silver = ratioValue(result, 'silver');
+    const gold = ratioValue(result, 'gold');
+    const total = silver + gold;
+    const silverPercent = total > 0 ? silver / total * 100 : 0;
+    const goldPercent = total > 0 ? 100 - silverPercent : 0;
+    const ratioLabel = ratioBasis === 'fineOzt' ? 'Fine metal weight' :
+      ratioBasis === 'retail' ? 'Retail value' :
+        ratioBasis === 'pieces' ? 'Owned piece count' : 'Current melt value';
+    const ratioOptions = [
+      ['melt', 'Current melt value'],
+      ['fineOzt', 'Fine metal weight'],
+      ['retail', 'Retail value'],
+      ['pieces', 'Owned piece count']
+    ];
+    return `<div class="pc-ratio">
+      <button type="button" class="pc-ratio-trigger" data-pc-ratio-trigger aria-expanded="false" aria-controls="pc-ratio-options" aria-label="Change collection ratio, currently ${escapeHtml(ratioLabel)}">
+        <span class="pc-ratio-heading"><span>${escapeHtml(ratioLabel)}</span><span class="pc-ratio-caret" aria-hidden="true">⌄</span></span>
+        <span class="pc-ratio-labels"><span>Silver ${silverPercent.toFixed(1)}%</span><span>Gold ${goldPercent.toFixed(1)}%</span></span>
+        <span class="pc-ratio-bar" aria-hidden="true">
+        <span class="pc-ratio-silver" style="width:${silverPercent.toFixed(2)}%"></span><span class="pc-ratio-gold" style="width:${goldPercent.toFixed(2)}%"></span>
+        </span>
+      </button>
+      <div class="pc-ratio-options" id="pc-ratio-options" role="group" aria-label="Collection ratio options" hidden>
+        ${ratioOptions.map(([value, label]) => `<button type="button" class="pc-ratio-option" data-pc-ratio-option="${value}" aria-pressed="${value === ratioBasis}">${escapeHtml(label)}</button>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  function categoryMarkup(result) {
+    const breakdown = result.breakdown;
+    const categoryColumn = (metal, label) => {
+      const rows = breakdown[metal];
+      const selected = collectionFilter && collectionFilter.metal === metal;
+      const metalFilter = { metal, category: null, type: null, hasVariant: false, variant: '' };
+      return `<section class="pc-category-column is-${metal}${selected ? ' is-active' : ''}${collectionFilter && !selected ? ' is-inactive' : ''}">
+        <button type="button" class="pc-category-metal${filterMatches(collectionFilter, metalFilter) ? ' is-selected' : ''}" ${filterAttributes(metalFilter, 'metal')} aria-pressed="${filterMatches(collectionFilter, metalFilter)}">
+          <span>${label}</span><b>${currency(result.totals[metal].melt)}</b>
+        </button>
+        <div class="pc-category-items">${rows.length
+          ? rows.map((row) => breakdownNodeMarkup(row, 0, metal, null, null)).join('')
+          : '<div class="pc-category-empty">No holdings</div>'}</div>
+      </section>`;
+    };
+    const selectedMetal = collectionFilter && collectionFilter.metal;
+    const columnClass = selectedMetal ? ` is-${selectedMetal}-selected` : '';
+    const expanded = categoryExpanded;
+    return `<section class="pc-category-list${collectionFilter ? ' has-selection' : ''}">
+      <button type="button" class="pc-category-heading" data-pc-category-toggle aria-expanded="${expanded}" aria-controls="pc-category-panel">
+        <span>Category totals</span><span class="pc-category-heading-caret" aria-hidden="true">⌄</span>
+      </button>
+      <div class="pc-category-panel" id="pc-category-panel"${expanded ? '' : ' hidden'}>
+        <div class="pc-category-columns${columnClass}">${categoryColumn('silver', 'Silver')}${categoryColumn('gold', 'Gold')}</div>
+      </div>
+    </section>`;
+  }
+
+  async function renderOverview() {
+    await loadCollection();
+    let result;
+    try {
+      result = await calculateInWorker();
+    } catch (error) {
+      valuationRows = new Map();
+      show('Personal Collection', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}${entryListMarkup()}`);
+      return;
+    }
+    valuationRows = new Map(result.rows.map((row) => [row.id, row]));
+    breakdownPanelId = 0;
+    show('Personal Collection', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}
+      ${ratioMarkup(result)}${categoryMarkup(result)}${entryResultsMarkup()}${entryListMarkup()}
+      <div class="pc-actions"><button type="button" data-pc-action="add-custom">Add custom item</button></div>
+      <input class="pc-file" type="file" accept="application/json,.json" data-pc-import>
+      <p class="pc-note">Melt uses current spot and recorded fineness where available. Cost and retail value are stored separately. Checked basket lines are removed after they are saved.</p>`, true);
+  }
+
+  function entryListMarkup() {
+    if (!collectionFilter) return '';
+    const filteredEntries = entries.filter((entry) => entryMatchesFilter(entry, collectionFilter));
+    const orderedEntries = filteredEntries.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const totals = orderedEntries.reduce((sum, entry) => {
+      const row = valuationRows.get(entry.id);
+      sum.cost += row ? row.cost : entry.purchaseCostPerUnit * entry.quantity;
+      if (row) {
+        sum.melt += row.melt;
+        sum.valuedEntries += 1;
+      }
+      return sum;
+    }, { melt: 0, cost: 0, valuedEntries: 0 });
+    const retailStatus = totals.valuedEntries !== orderedEntries.length ? 'is-neutral' :
+      totals.melt > totals.cost ? 'is-ahead' :
+        totals.melt < totals.cost ? 'is-behind' : 'is-neutral';
+    const labelParts = [
+      collectionFilter.metal === 'gold' ? 'Gold' : 'Silver',
+      collectionFilter.category,
+      collectionFilter.type,
+      collectionFilter.hasVariant ? (collectionFilter.variant || 'Unspecified variant') : null
+    ].filter(Boolean);
+    return `<section class="pc-entry-list ${collectionFilter.metal === 'gold' ? 'is-au' : 'is-ag'}">
+      <div class="pc-entry-list-heading">
+        <h3>Owned items</h3>
+        <div class="pc-entry-grid-header" aria-hidden="true"><span class="pc-entry-melt">MELT</span><span>/</span><span class="pc-entry-cost">COST</span><span>/</span><span class="pc-entry-retail ${retailStatus}">RETAIL</span></div>
+      </div>
+      <div class="pc-entry-filter-info"><span>${escapeHtml(labelParts.join(' › '))} · ${filteredEntries.length} ${filteredEntries.length === 1 ? 'holding' : 'holdings'}</span><button type="button" data-pc-action="clear-filter">Clear filter</button></div>
+      ${orderedEntries.length ? orderedEntries.map(entryCard).join('') : '<div class="pc-empty">No holdings match this selection.</div>'}
+    </section>`;
+  }
+
+  function entryResultsMarkup() {
+    return '<div data-pc-entry-results></div>';
+  }
+
+  function entryMatchesFilter(entry, filter) {
+    return core.matchesCollectionFilter(entry, filter);
+  }
+
+  function selectedFilterFromButton(button) {
+    const hasCategory = button.hasAttribute('data-pc-filter-category');
+    const hasType = button.hasAttribute('data-pc-filter-type');
+    const hasVariant = button.dataset.pcFilterHasVariant === 'true';
+    return {
+      metal: button.dataset.pcFilterMetal,
+      category: hasCategory ? button.dataset.pcFilterCategory : null,
+      type: hasType ? button.dataset.pcFilterType : null,
+      hasVariant,
+      variant: hasVariant ? button.dataset.pcFilterVariant || '' : ''
+    };
+  }
+
+  function updateCollectionFilterView() {
+    document.querySelectorAll('[data-pc-filter-level]').forEach((button) => {
+      const selected = filterMatches(collectionFilter, selectedFilterFromButton(button));
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    const columns = document.querySelector('.pc-category-columns');
+    if (columns) {
+      columns.classList.toggle('is-silver-selected', !!collectionFilter && collectionFilter.metal === 'silver');
+      columns.classList.toggle('is-gold-selected', !!collectionFilter && collectionFilter.metal === 'gold');
+    }
+    document.querySelectorAll('.pc-category-column').forEach((column) => {
+      const selected = !!collectionFilter && column.classList.contains(`is-${collectionFilter.metal}`);
+      column.classList.toggle('is-active', selected);
+      column.classList.toggle('is-inactive', !!collectionFilter && !selected);
+    });
+    const categoryList = document.querySelector('.pc-category-list');
+    if (categoryList) categoryList.classList.toggle('has-selection', !!collectionFilter);
+    const results = document.querySelector('[data-pc-entry-results]');
+    if (results) results.innerHTML = entryListMarkup();
+  }
+
+  async function openPersonalCollection() {
+    collectionFilter = null;
+    categoryExpanded = false;
+    ratioBasis = 'melt';
+    show('Personal Collection', 'Loading', '<div class="pc-loading">Loading your local collection…</div>');
+    try {
+      await renderOverview();
+    } catch (error) {
+      show('Personal Collection', 'Storage error', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Try again</button></div>`);
+    }
+  }
+
+  function selectedOption(value, current) {
+    return value === current ? ' selected' : '';
+  }
+
+  function field(name, label, value, type, options) {
+    if (options) {
+      return `<label class="pc-field">${escapeHtml(label)}<select name="${name}">${options.map((option) => `<option value="${escapeHtml(option.value)}"${selectedOption(option.value, value)}>${escapeHtml(option.label)}</option>`).join('')}</select></label>`;
+    }
+    return `<label class="pc-field">${escapeHtml(label)}<input name="${name}" type="${type || 'text'}" value="${escapeHtml(value)}" ${type === 'number' ? 'min="0" step="any"' : ''}></label>`;
+  }
+
+  function formOptions(current) {
+    return core.FORMS.map((value) => ({ value, label: formName(value) }));
+  }
+
+  function classificationValues(fieldName, metal, category, type, item) {
+    const related = entries.filter((entry) => entry.metal === metal && (!category || entry.category === category));
+    const values = fieldName === 'type'
+      ? related.map((entry) => entry.type || entry.name)
+      : related.filter((entry) => !type || (entry.type || entry.name) === type).map((entry) => entry.variant);
+    const itemValue = item && item[fieldName];
+    if (itemValue && (fieldName === 'type' || !item.type || item.type === type)) values.push(itemValue);
+    return Array.from(new Set(values.map((value) => String(value || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  }
+
+  function classificationField(name, label, value, index, options) {
+    const custom = !!value && !options.includes(value);
+    const selected = custom ? CUSTOM_CLASSIFICATION : value;
+    return `<label class="pc-field pc-classification-field"><span>${escapeHtml(label)}</span>
+      <select data-pc-classification-select="${name}" data-pc-index="${index}" data-pc-current="${escapeHtml(selected)}">
+        <option value="">Choose ${escapeHtml(label.toLowerCase())}</option>
+        ${options.map((option) => `<option value="${escapeHtml(option)}"${selectedOption(option, selected)}>${escapeHtml(option)}</option>`).join('')}
+        <option value="${CUSTOM_CLASSIFICATION}"${selectedOption(CUSTOM_CLASSIFICATION, selected)}>Custom…</option>
+      </select>
+      <input name="${name}-${index}" type="text" data-pc-classification-custom="${name}" placeholder="Enter custom ${escapeHtml(label.toLowerCase())}" value="${escapeHtml(value)}"${custom ? '' : ' hidden'}>
+    </label>`;
+  }
+
+  function ownedItemForm(item, index, existing, mode) {
+    const form = existing ? existing.form : item.form;
+    const units = existing ? existing.unitsPerPackage : item.unitsPerPackage;
+    const quantity = existing ? existing.quantity : item.quantity;
+    const condition = existing ? existing.condition : 'Unknown';
+    const packageCondition = existing ? existing.packageCondition : 'unknown';
+    const assay = existing ? existing.assay : { issuer: '', serial: '' };
+    const grading = existing ? existing.grading : { service: '', grade: '', labelId: '' };
+    const fineness = existing && existing.fineness != null ? existing.fineness : item.fineness;
+    const grossOztPerPiece = existing
+      ? existing.grossOztPerPiece != null
+        ? existing.grossOztPerPiece
+        : fineness != null && fineness > 0 ? existing.fineOztPerPiece / fineness : null
+      : item.grossOztPerPiece;
+    const weightBasis = grossOztPerPiece != null && fineness != null ? 'gross' : 'fine';
+    const weightPerPiece = weightBasis === 'gross' ? grossOztPerPiece : existing ? existing.fineOztPerPiece : item.fineOztPerPiece;
+    const family = existing ? existing.category : item.category || '';
+    const type = existing ? existing.type || '' : item.type || '';
+    const variant = existing ? existing.variant || '' : item.variant || '';
+    const inputName = (name) => `${name}-${index}`;
+    const isLoose = form === 'loose';
+    const customDetails = mode === 'custom' || (!!existing && !existing.catalogItemId);
+    const conditionOptions = core.ITEM_CONDITIONS.map((value) => ({ value, label: value }));
+    if (condition && !core.ITEM_CONDITIONS.includes(condition)) conditionOptions.push({ value: condition, label: condition });
+    const weightPresets = WEIGHT_PRESETS[item.metal] || [];
+    const typeOptions = classificationValues('type', item.metal, family, '', item);
+    const variantOptions = classificationValues('variant', item.metal, family, type, item);
+    const familyField = `<label class="pc-field"><span>Family / category</span><input name="${inputName('category')}" value="${escapeHtml(family)}" data-pc-family></label>`;
+    const nameField = customDetails
+      ? `<label class="pc-field"><span>Item name</span><input name="${inputName('name')}" type="text" value="${escapeHtml(item.name)}" required maxlength="200"></label>`
+      : `<input type="hidden" name="${inputName('name')}" value="${escapeHtml(item.name)}">`;
+    const metalField = customDetails
+      ? `<label class="pc-field"><span>Metal</span><select name="${inputName('metal')}" data-pc-metal>
+        <option value="silver"${selectedOption('silver', item.metal)}>Silver</option>
+        <option value="gold"${selectedOption('gold', item.metal)}>Gold</option>
+      </select></label>`
+      : `<input type="hidden" name="${inputName('metal')}" value="${escapeHtml(item.metal)}">`;
+    return `<section class="pc-record-item">
+      <h3>${escapeHtml(item.name || 'Custom item')}</h3><div class="pc-item-sub">${family ? `${escapeHtml(family)} · ` : ''}${item.metal === 'gold' ? 'Gold' : 'Silver'} · ${escapeHtml(formName(form))}</div>
+      ${existing || mode === 'custom' ? '' : `<label class="pc-include"><input type="checkbox" name="${inputName('include')}" value="true" checked data-pc-include="${index}"> Record this line as owned and remove it from the basket</label>`}
+      <input type="hidden" name="${inputName('catalogItemId')}" value="${escapeHtml(existing ? existing.catalogItemId || '' : item.catalogItemId || '')}">
+      ${nameField}${metalField}
+      <div class="pc-form-grid pc-classification">
+        ${familyField}
+        ${classificationField('type', 'Type', type, index, typeOptions)}
+        ${classificationField('variant', 'Variant / series', variant, index, variantOptions)}
+      </div>
+      <div class="pc-weight-fields"${customDetails ? '' : ' hidden'}>
+        <div class="pc-weight-grid">
+          ${field(inputName('weightBasis'), 'Weight basis', weightBasis, 'text', [
+            { value: 'fine', label: 'Fine metal content' },
+            { value: 'gross', label: 'Gross item weight' }
+          ])}
+          <label class="pc-field"><span data-pc-weight-label="${index}">${weightBasis === 'gross' ? 'Gross weight per item' : 'Fine weight per item'}</span><input name="${inputName('weightPerPiece')}" type="number" min="0" step="any" value="${escapeHtml(weightPerPiece)}" data-pc-weight-input></label>
+          ${field(inputName('weightUnit'), 'Weight unit', 'ozt', 'text', [
+            { value: 'ozt', label: 'Troy ounces (ozt)' },
+            { value: 'g', label: 'Grams (g)' }
+          ])}
+          <label class="pc-field"><span>Common fine-weight shortcuts</span><select data-pc-weight-preset="${index}"><option value="">Custom weight</option>${weightPresets.map((preset, presetIndex) => `<option value="${presetIndex}">${escapeHtml(preset[0])}</option>`).join('')}</select></label>
+        </div>
+        <small class="pc-weight-help" data-pc-weight-help="${index}">Gross weight accepts up to five decimal places. Fineness is applied when gross weight is selected.</small>
+      </div>
+      <div class="pc-form-grid">
+        <label class="pc-field"><span data-pc-quantity-label="${index}">${form === 'loose' ? 'Loose pieces' : 'Number of packages'}</span><input name="${inputName('quantity')}" type="number" min="0" step="1" value="${quantity}"></label>
+        ${field(inputName('form'), 'Form', form, 'text', formOptions(form))}
+        <label class="pc-field"><span data-pc-units-label="${index}">${isLoose ? 'Pieces per package (loose)' : 'Pieces in each package'}</span><input name="${inputName('unitsPerPackage')}" type="number" min="1" step="1" value="${units}" ${isLoose ? 'disabled' : ''} data-pc-units="${index}"></label>
+        ${moneyField(inputName('purchaseCostPerUnit'), form === 'loose' ? 'Cost per piece ($)' : 'Cost per package ($)', existing ? existing.purchaseCostPerUnit : '')}
+        ${field(inputName('condition'), 'Item condition', condition, 'text', conditionOptions)}
+        <label class="pc-field"><span>Fineness (%)</span><input name="${inputName('fineness')}" type="number" min="0.01" max="100" step="any" value="${fineness == null ? '' : escapeHtml(fineness * 100)}"></label>
+        ${field(inputName('purchaseDate'), 'Purchase date', existing ? existing.purchaseDate : new Date().toISOString().slice(0, 10), 'date')}
+        <label class="pc-field" data-pc-package="${index}"${isLoose ? ' hidden' : ''}>Package / holder condition<select name="${inputName('packageCondition')}">${core.PACKAGE_CONDITIONS.map((value) => `<option value="${value}"${selectedOption(value, packageCondition)}>${value === 'intact' ? 'Original' : value[0].toUpperCase() + value.slice(1)}</option>`).join('')}</select></label>
+        ${moneyField(inputName('collectorValuePerUnit'), form === 'loose' ? 'Retail value per piece ($)' : 'Retail value per package ($)', existing ? existing.collectorValuePerUnit : '', `data-pc-retail-label="${index}"`)}
+        ${field(inputName('collectorValueSource'), 'Estimate source', existing ? existing.collectorValueSource || '' : '')}
+        ${field(inputName('collectorValueAsOf'), 'Estimate date', existing ? existing.collectorValueAsOf || '' : '', 'date')}
+      </div>
+      <details class="pc-expand" data-pc-extra="assay" data-pc-index="${index}"${form === 'assay-card' ? ' open' : ''}${form === 'assay-card' ? '' : ' hidden'}>
+        <summary>Assay / card details</summary><div class="pc-form-grid">
+          ${field(inputName('assayIssuer'), 'Assay issuer', assay.issuer)}
+          ${field(inputName('assaySerial'), 'Assay serial / number', assay.serial)}
+        </div>
+      </details>
+      <details class="pc-expand" data-pc-extra="grading" data-pc-index="${index}"${form === 'graded-holder' ? ' open' : ''}${form === 'graded-holder' ? '' : ' hidden'}>
+        <summary>Slab details</summary><div class="pc-form-grid">
+          ${field(inputName('gradingService'), 'Grading service', grading.service)}
+          ${field(inputName('gradingGrade'), 'Grade', grading.grade)}
+          ${field(inputName('gradingLabelId'), 'Certification / label ID', grading.labelId)}
+        </div>
+      </details>
+      ${field(inputName('description'), 'Description / notes', existing ? existing.description : '')}
+    </section>`;
+  }
+
+  function showRecordForm(items, existing, mode) {
+    const source = existing ? [existing] : items;
+    if (!source.length) {
+      show('Record as Owned', 'Basket empty', '<div class="pc-empty">Add catalog items to the basket before recording a purchase.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>');
+      return;
+    }
+    const customWeight = mode === 'custom' || (!!existing && !existing.catalogItemId);
+    const itemMarkup = source.map((item, index) => ownedItemForm(item, index, existing, mode)).join('');
+    const formMode = existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
+    const title = existing ? 'Edit Collection Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
+    const note = existing ? 'Edit the owned item record.' : mode === 'custom'
+      ? 'Enter the item details and weight. Gross weight accepts up to five decimal places.'
+      : 'Confirm actual quantities and per-unit costs. Checked lines are removed from the basket only after the collection save succeeds.';
+    show(title, `${source.length} item${source.length === 1 ? '' : 's'}`, `<form class="pc-record-form" data-pc-form="${formMode}" data-pc-custom-weight="${customWeight}" data-entry-id="${escapeHtml(existing ? existing.id : '')}">
+      <p class="pc-note">${note}</p>
+      ${itemMarkup}<div class="pc-error" data-pc-error hidden></div>
+      <div class="pc-actions"><button type="submit">${existing ? 'Save changes' : mode === 'custom' ? 'Add to collection' : 'Save to collection'}</button><button type="button" data-pc-action="back">Cancel</button></div>
+    </form>`);
+  }
+
+  function showCustomItemForm() {
+    const item = {
+      catalogItemId: null,
+      name: '',
+      metal: 'silver',
+      category: '',
+      type: '',
+      variant: '',
+      form: 'loose',
+      quantity: 1,
+      unitsPerPackage: 1,
+      fineOztPerPiece: 0,
+      fineness: null,
+      grossOztPerPiece: null,
+      collectionUnitLabel: 'Loose'
+    };
+    showRecordForm([item], null, 'custom');
+  }
+
+  function inputValue(form, name) {
+    const input = form.elements.namedItem(name);
+    return input ? input.value.trim() : '';
+  }
+
+  function inputNumber(form, name, label, integer) {
+    const raw = inputValue(form, name);
+    const value = Number(raw);
+    if (!raw || !Number.isFinite(value) || value < 0 || (integer && !Number.isSafeInteger(value))) {
+      throw new TypeError(`${label} must be ${integer ? 'a positive whole number' : 'a non-negative number'}.`);
+    }
+    return value;
+  }
+
+  function inputMoney(form, name, label, optional) {
+    const input = form.elements.namedItem(name);
+    const raw = input && input.dataset.pcRawValue != null ? input.dataset.pcRawValue : inputValue(form, name);
+    if (optional && !raw) return null;
+    const value = parsedMoneyInput(raw);
+    if (value === null) throw new TypeError(`${label} must be ${optional ? 'blank or ' : ''}a non-negative dollar amount.`);
+    return value;
+  }
+
+  function readEntryFromForm(form, index, existing, batchId, now) {
+    const nameFor = (name) => `${name}-${index}`;
+    const formType = inputValue(form, nameFor('form'));
+    const quantity = inputNumber(form, nameFor('quantity'), 'Quantity', true);
+    const unitsPerPackage = formType === 'loose' ? 1 : inputNumber(form, nameFor('unitsPerPackage'), 'Units per package', true);
+    const collectorValue = inputMoney(form, nameFor('collectorValuePerUnit'), 'Retail value', true);
+    const packageCondition = formType === 'loose' ? 'unknown' : inputValue(form, nameFor('packageCondition'));
+    const sealed = formType !== 'loose' && packageCondition === 'intact';
+    const weightBasis = inputValue(form, nameFor('weightBasis'));
+    if (weightBasis !== 'fine' && weightBasis !== 'gross') throw new TypeError('Choose fine-metal content or gross item weight.');
+    const weightPerPiece = form.dataset.pcCustomWeight === 'true' && weightBasis === 'gross'
+      ? core.parseGrossWeight(inputValue(form, nameFor('weightPerPiece')))
+      : inputNumber(form, nameFor('weightPerPiece'), 'Weight per item', false);
+    const weightUnit = inputValue(form, nameFor('weightUnit'));
+    const weightOzt = core.weightToOzt(weightPerPiece, weightUnit);
+    const finenessRaw = inputValue(form, nameFor('fineness'));
+    const finenessPercent = finenessRaw === '' ? null : Number(finenessRaw);
+    if (finenessPercent !== null && (!Number.isFinite(finenessPercent) || finenessPercent <= 0 || finenessPercent > 100)) {
+      throw new TypeError('Fineness must be blank or greater than 0 and no greater than 100 percent.');
+    }
+    if (weightBasis === 'gross' && finenessPercent === null) {
+      throw new TypeError('Fineness is required when gross item weight is selected.');
+    }
+    const entry = {
+      id: existing ? existing.id : makeId('entry'),
+      batchId: existing ? existing.batchId : batchId,
+      catalogItemId: inputValue(form, nameFor('catalogItemId')) || null,
+      name: inputValue(form, nameFor('name')),
+      metal: inputValue(form, nameFor('metal')),
+      category: inputValue(form, nameFor('category')),
+      type: inputValue(form, nameFor('type')),
+      variant: inputValue(form, nameFor('variant')),
+      form: formType,
+      quantity,
+      unitsPerPackage,
+      fineOztPerPiece: weightBasis === 'fine' ? weightOzt : weightOzt * (finenessPercent / 100),
+      grossOztPerPiece: weightBasis === 'gross' ? weightOzt : null,
+      fineness: finenessPercent === null ? null : finenessPercent / 100,
+      purchaseCostPerUnit: inputMoney(form, nameFor('purchaseCostPerUnit'), 'Purchase cost', false),
+      purchaseDate: inputValue(form, nameFor('purchaseDate')),
+      condition: inputValue(form, nameFor('condition')),
+      sealed,
+      packageCondition,
+      collectorValuePerUnit: collectorValue,
+      collectorValueSource: inputValue(form, nameFor('collectorValueSource')) || null,
+      collectorValueAsOf: inputValue(form, nameFor('collectorValueAsOf')) || null,
+      description: inputValue(form, nameFor('description')),
+      assay: formType === 'assay-card'
+        ? { issuer: inputValue(form, nameFor('assayIssuer')), serial: inputValue(form, nameFor('assaySerial')) }
+        : { issuer: '', serial: '' },
+      grading: formType === 'graded-holder'
+        ? {
+          service: inputValue(form, nameFor('gradingService')),
+          grade: inputValue(form, nameFor('gradingGrade')),
+          labelId: inputValue(form, nameFor('gradingLabelId'))
+        }
+        : { service: '', grade: '', labelId: '' },
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now
+    };
+    return core.validateEntry(entry);
+  }
+
+  function showFormError(form, error) {
+    const message = form.querySelector('[data-pc-error]');
+    if (message) {
+      message.textContent = error.message || String(error);
+      message.hidden = false;
+    } else {
+      show('Collection error', 'Could not save', errorHtml(error));
+    }
+  }
+
+  async function saveRecord(form) {
+    try {
+      const now = new Date().toISOString();
+      let basketRemovalNotice = '';
+      if (form.dataset.pcForm === 'edit') {
+        const existing = entries.find((entry) => entry.id === form.dataset.entryId);
+        if (!existing) throw new Error('This collection entry no longer exists.');
+        const updated = readEntryFromForm(form, 0, existing, existing.batchId, now);
+        await store.saveEntry(updated);
+      } else if (form.dataset.pcForm === 'custom') {
+        const created = readEntryFromForm(form, 0, null, null, now);
+        await store.saveEntry(created);
+      } else {
+        const batchId = makeId('batch');
+        const selectedItems = pendingBasket.map((item, index) => ({ index, item }))
+          .filter(({ index }) => form.elements.namedItem(`include-${index}`).checked);
+        if (selectedItems.some(({ item }) => typeof item.basketKey !== 'string')) {
+          throw new Error('A selected basket line could not be identified. Reopen the basket and try again.');
+        }
+        const createdEntries = selectedItems.map(({ index }) => readEntryFromForm(form, index, null, batchId, now));
+        if (!createdEntries.length) throw new Error('Select at least one basket line to record.');
+        await store.saveBatch(createdEntries, { id: batchId, createdAt: now, entryIds: createdEntries.map((entry) => entry.id) });
+        try {
+          if (!root.removeBasketCollectionItems(selectedItems.map(({ item }) => item.basketKey))) {
+            basketRemovalNotice = 'The collection was saved, but the selected basket lines could not be persisted as removed. They remain in the basket.';
+          }
+        } catch (error) {
+          basketRemovalNotice = `The collection was saved, but the basket lines could not be removed: ${error.message || error}`;
+        }
+      }
+      pendingBasket = [];
+      await renderOverview();
+      if (basketRemovalNotice) {
+        show('Collection saved', 'Basket not cleared', `<p class="pc-note" role="status">${escapeHtml(basketRemovalNotice)}</p><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+      }
+    } catch (error) {
+      showFormError(form, error);
+    }
+  }
+
+  function detailsMarkup(entry, resultRow) {
+    const siblings = entry.batchId ? entries.filter((item) => item.batchId === entry.batchId && item.id !== entry.id) : [];
+    const batchButton = siblings.length ? `<button type="button" data-pc-action="batch" data-id="${escapeHtml(entry.batchId)}">View ${siblings.length} other entr${siblings.length === 1 ? 'y' : 'ies'} added at the same time</button>` : '';
+    const packageText = entry.form === 'loose' ? 'Not applicable' : entry.packageCondition === 'intact' ? 'Original' : `${entry.packageCondition[0].toUpperCase()}${entry.packageCondition.slice(1)}`;
+    const assay = entry.assay.issuer || entry.assay.serial ? `<div class="pc-detail-row"><span>Assay / card</span><b>${escapeHtml([entry.assay.issuer, entry.assay.serial].filter(Boolean).join(' · '))}</b></div>` : '';
+    const grading = entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-row"><span>Grading</span><b>${escapeHtml([entry.grading.service, entry.grading.grade, entry.grading.labelId].filter(Boolean).join(' · '))}</b></div>` : '';
+    return `<div class="pc-detail">
+      <div class="pc-detail-row"><span>Form / quantity</span><b>${escapeHtml(formName(entry.form))} · ${entry.quantity} × ${entry.unitsPerPackage} pieces</b></div>
+      <div class="pc-detail-row"><span>Classification</span><b>${escapeHtml([entry.category || 'Uncategorized', entry.type, entry.variant].filter(Boolean).join(' · '))}</b></div>
+      <div class="pc-detail-row"><span>Packaging</span><b>${escapeHtml(packageText)}</b></div>
+      <div class="pc-detail-row"><span>Condition</span><b>${escapeHtml(entry.condition || 'Unknown')}</b></div>
+      <div class="pc-detail-row"><span>Fineness</span><b>${entry.fineness == null ? 'Not recorded' : escapeHtml(finenessLabel(entry.fineness))}</b></div>
+      <div class="pc-detail-row"><span>Fine weight</span><b>${resultRow ? resultRow.fineOzt.toFixed(4) : '—'} ozt</b></div>
+      <div class="pc-detail-row"><span>Current melt</span><b>${resultRow ? currency(resultRow.melt) : 'Unavailable'}</b></div>
+      <div class="pc-detail-row"><span>Purchase cost</span><b>${currency(resultRow ? resultRow.cost : entry.purchaseCostPerUnit * entry.quantity)}</b></div>
+      <div class="pc-detail-row"><span>Retail value</span><b>${entry.collectorValuePerUnit == null ? 'Not recorded' : currency(entry.collectorValuePerUnit * entry.quantity)}</b></div>
+      <div class="pc-detail-row"><span>Purchase date</span><b>${escapeHtml(entry.purchaseDate || 'Unknown')}</b></div>
+      ${entry.collectorValueSource ? `<div class="pc-detail-row"><span>Retail source / date</span><b>${escapeHtml(entry.collectorValueSource)}${entry.collectorValueAsOf ? ` · ${escapeHtml(entry.collectorValueAsOf)}` : ''}</b></div>` : ''}
+      ${assay}${grading}${entry.description ? `<p class="pc-description">${escapeHtml(entry.description)}</p>` : ''}
+      <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button><button type="button" data-pc-action="back">Collection</button></div>
+    </div>`;
+  }
+
+  async function openEntry(id) {
+    const entry = entries.find((item) => item.id === id);
+    if (!entry) {
+      show('Collection entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>');
+      return;
+    }
+    let resultRow = null;
+    try {
+      const result = await calculateInWorker();
+      resultRow = result.rows.find((row) => row.id === id) || null;
+    } catch (error) {
+      show('Collection entry', 'Valuation unavailable', `${errorHtml(error)}${detailsMarkup(entry, null)}`);
+      return;
+    }
+    show(escapeHtml(entry.name), `${entry.metal} · ${formName(entry.form)}`, detailsMarkup(entry, resultRow));
+  }
+
+  function showBatch(batchId) {
+    const batch = batches.find((item) => item.id === batchId);
+    const members = batch ? batch.entryIds.map((id) => entries.find((entry) => entry.id === id)).filter(Boolean) : [];
+    show('Entries added at the same time', `${members.length} entries`, `${members.length ? members.map(entryCard).join('') : '<div class="pc-empty">No entries remain in this batch.</div>'}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+  }
+
+  async function exportBackup() {
+    const data = await store.getAll();
+    const validated = core.validateBackup({
+      format: core.FORMAT,
+      version: core.VERSION,
+      exportedAt: new Date().toISOString(),
+      entries: data.entries,
+      batches: data.batches
+    });
+    const blob = new Blob([JSON.stringify({ ...validated, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `personal-collection-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    show('Collection backup', 'Export complete', `<div class="pc-empty">Exported ${data.entries.length} ${data.entries.length === 1 ? 'entry' : 'entries'} as version ${core.VERSION} JSON.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+  }
+
+  function showImportOptions(backup) {
+    importedBackup = backup;
+    show('Import collection backup', `${backup.entries.length} entries`, `<div class="pc-note">Choose how to apply the validated backup. Merge adds only entries with new IDs; existing IDs are kept. Replace removes the current collection and restores this backup.</div>
+      <div class="pc-actions"><button type="button" data-pc-action="merge">Merge new entries</button><button type="button" class="pc-danger" data-pc-action="replace">Replace collection</button><button type="button" data-pc-action="back">Cancel</button></div>`);
+  }
+
+  async function importFromFile(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new RangeError('Backup file is larger than the 10 MB limit.');
+      const parsed = JSON.parse(await file.text());
+      const backup = core.validateBackup(parsed);
+      showImportOptions(backup);
+    } catch (error) {
+      show('Import collection backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    }
+  }
+
+  async function applyImport(mode) {
+    if (!importedBackup) throw new Error('Choose a valid backup file first.');
+    if (mode === 'replace' && !root.confirm('Replace the entire local collection with this backup? This cannot be undone.')) return;
+    try {
+      const result = await store.importBackup(importedBackup, mode);
+      importedBackup = null;
+      await loadCollection();
+      const addedLabel = `${result.added} ${result.added === 1 ? 'entry' : 'entries'} added`;
+      const skippedLabel = result.skipped ? `; ${result.skipped} duplicate ID${result.skipped === 1 ? '' : 's'} kept from this device` : '';
+      const totalLabel = `${result.total} entr${result.total === 1 ? 'y' : 'ies'}`;
+      show('Import complete', mode === 'replace' ? 'Collection replaced' : 'Merged', `<div class="pc-empty">${addedLabel}${skippedLabel}. Collection now contains ${totalLabel}.</div><div class="pc-actions"><button type="button" data-pc-action="back">View collection</button></div>`);
+    } catch (error) {
+      show('Import collection backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    }
+  }
+
+  async function deleteEntry(id) {
+    if (!root.confirm('Delete this collection entry?')) return;
+    try {
+      await store.deleteEntry(id);
+      await renderOverview();
+    } catch (error) {
+      show('Delete collection entry', 'Delete failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    }
+  }
+
+  function populateClassificationSelect(select, options, value) {
+    const selected = value && options.includes(value) ? value : value ? CUSTOM_CLASSIFICATION : '';
+    while (select.firstChild) select.removeChild(select.firstChild);
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = `Choose ${select.dataset.pcClassificationSelect === 'type' ? 'type' : 'variant / series'}`;
+    select.appendChild(placeholder);
+    options.forEach((valueOption) => {
+      const option = document.createElement('option');
+      option.value = valueOption;
+      option.textContent = valueOption;
+      select.appendChild(option);
+    });
+    const customOption = document.createElement('option');
+    customOption.value = CUSTOM_CLASSIFICATION;
+    customOption.textContent = 'Custom…';
+    select.appendChild(customOption);
+    select.value = selected;
+    select.dataset.pcCurrent = selected;
+    const customInput = select.closest('.pc-classification-field').querySelector(`[data-pc-classification-custom="${select.dataset.pcClassificationSelect}"]`);
+    customInput.value = value || '';
+    customInput.hidden = selected !== CUSTOM_CLASSIFICATION;
+  }
+
+  function refreshClassificationSection(section) {
+    const metalInput = section.querySelector('[data-pc-metal]') || section.querySelector('input[name^="metal-"]');
+    const familyInput = section.querySelector('[data-pc-family]');
+    const typeInput = section.querySelector('[data-pc-classification-custom="type"]');
+    const typeSelect = section.querySelector('[data-pc-classification-select="type"]');
+    const metal = metalInput ? metalInput.value : '';
+    const family = familyInput ? familyInput.value.trim() : '';
+    const type = typeInput ? typeInput.value.trim() : '';
+    populateClassificationSelect(typeSelect, classificationValues('type', metal, family, '', null), type);
+    refreshVariantOptions(section);
+  }
+
+  function refreshVariantOptions(section) {
+    const metalInput = section.querySelector('[data-pc-metal]') || section.querySelector('input[name^="metal-"]');
+    const familyInput = section.querySelector('[data-pc-family]');
+    const typeInput = section.querySelector('[data-pc-classification-custom="type"]');
+    const variantInput = section.querySelector('[data-pc-classification-custom="variant"]');
+    const variantSelect = section.querySelector('[data-pc-classification-select="variant"]');
+    const metal = metalInput ? metalInput.value : '';
+    const family = familyInput ? familyInput.value.trim() : '';
+    const type = typeInput ? typeInput.value.trim() : '';
+    populateClassificationSelect(variantSelect, classificationValues('variant', metal, family, type, null), variantInput ? variantInput.value.trim() : '');
+  }
+
+  function updateWeightPresets(section, metal) {
+    const select = section.querySelector('[data-pc-weight-preset]');
+    if (!select) return;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    const custom = document.createElement('option');
+    custom.value = '';
+    custom.textContent = 'Custom weight';
+    select.appendChild(custom);
+    (WEIGHT_PRESETS[metal] || []).forEach((preset, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = preset[0];
+      select.appendChild(option);
+    });
+  }
+
+  async function onClick(event) {
+    const ratioTrigger = event.target.closest('[data-pc-ratio-trigger]');
+    if (ratioTrigger) {
+      if (ratioHoldFired) {
+        ratioHoldFired = false;
+        return;
+      }
+      const options = document.getElementById(ratioTrigger.getAttribute('aria-controls'));
+      if (!options) throw new Error('The collection ratio options are unavailable.');
+      const expanded = ratioTrigger.getAttribute('aria-expanded') === 'true';
+      ratioTrigger.setAttribute('aria-expanded', String(!expanded));
+      options.hidden = expanded;
+      return;
+    }
+    const ratioOption = event.target.closest('[data-pc-ratio-option]');
+    if (ratioOption) {
+      const nextBasis = ratioOption.dataset.pcRatioOption;
+      if (!['melt', 'fineOzt', 'retail', 'pieces'].includes(nextBasis)) throw new Error('The selected collection ratio is invalid.');
+      ratioBasis = nextBasis;
+      return renderOverview().catch((error) => show('Personal Collection', 'Valuation failed', errorHtml(error)));
+    }
+    const categoryToggle = event.target.closest('[data-pc-category-toggle]');
+    if (categoryToggle) {
+      const panel = document.getElementById(categoryToggle.getAttribute('aria-controls'));
+      if (!panel) throw new Error('The category totals panel is unavailable.');
+      categoryExpanded = categoryToggle.getAttribute('aria-expanded') !== 'true';
+      categoryToggle.setAttribute('aria-expanded', String(categoryExpanded));
+      panel.hidden = !categoryExpanded;
+      return;
+    }
+    const filterButton = event.target.closest('[data-pc-filter-level]');
+    if (filterButton) {
+      const nextFilter = selectedFilterFromButton(filterButton);
+      collectionFilter = filterMatches(collectionFilter, nextFilter) ? null : nextFilter;
+      updateCollectionFilterView();
+      return;
+    }
+    const breakdownToggle = event.target.closest('[data-pc-breakdown-toggle]');
+    if (breakdownToggle) {
+      const panel = document.getElementById(breakdownToggle.getAttribute('aria-controls'));
+      if (!panel) throw new Error('The category breakdown panel is unavailable.');
+      const expanded = breakdownToggle.getAttribute('aria-expanded') === 'true';
+      const nextExpanded = !expanded;
+      breakdownToggle.setAttribute('aria-expanded', String(nextExpanded));
+      breakdownToggle.setAttribute('aria-label', `${nextExpanded ? 'Collapse' : 'Expand'} ${breakdownToggle.dataset.pcBreakdownLabel}`);
+      panel.hidden = !nextExpanded;
+      return;
+    }
+    const button = event.target.closest('[data-pc-action]');
+    if (!button) return;
+    const action = button.dataset.pcAction;
+    if (action === 'add-custom') return showCustomItemForm();
+    if (action === 'entry') return openEntry(button.dataset.id);
+    if (action === 'clear-filter') {
+      collectionFilter = null;
+      updateCollectionFilterView();
+      return;
+    }
+    if (action === 'back') return renderOverview().catch((error) => show('Personal Collection', 'Storage error', errorHtml(error)));
+    if (action === 'retry') return openPersonalCollection();
+    if (action === 'export') {
+      try { await exportBackup(); } catch (error) { show('Collection backup', 'Export failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`); }
+      return;
+    }
+    if (action === 'select-import') {
+      const input = document.querySelector('[data-pc-import]');
+      if (input) input.click();
+      return;
+    }
+    if (action === 'merge' || action === 'replace') return applyImport(action);
+    if (action === 'batch') return showBatch(button.dataset.id);
+    if (action === 'edit') {
+      const entry = entries.find((item) => item.id === button.dataset.id);
+      if (entry) showRecordForm([entry], entry);
+      return;
+    }
+    if (action === 'delete') return deleteEntry(button.dataset.id);
+  }
+
+  function onChange(event) {
+    if (event.target.matches('[data-pc-import]')) {
+      importFromFile(event.target);
+      return;
+    }
+    const classificationSelect = event.target.closest('[data-pc-classification-select]');
+    if (classificationSelect) {
+      const fieldName = classificationSelect.dataset.pcClassificationSelect;
+      const customInput = classificationSelect.closest('.pc-classification-field').querySelector(`[data-pc-classification-custom="${fieldName}"]`);
+      if (classificationSelect.value === CUSTOM_CLASSIFICATION) {
+        if (classificationSelect.dataset.pcCurrent !== CUSTOM_CLASSIFICATION) customInput.value = '';
+        customInput.hidden = false;
+      } else {
+        customInput.value = classificationSelect.value;
+        customInput.hidden = true;
+      }
+      classificationSelect.dataset.pcCurrent = classificationSelect.value;
+      if (fieldName === 'type') refreshVariantOptions(classificationSelect.closest('.pc-record-item'));
+      return;
+    }
+    const family = event.target.closest('[data-pc-family]');
+    if (family) {
+      refreshClassificationSection(family.closest('.pc-record-item'));
+      return;
+    }
+    const customClassification = event.target.closest('[data-pc-classification-custom]');
+    if (customClassification) {
+      if (customClassification.dataset.pcClassificationCustom === 'type') {
+        refreshClassificationSection(customClassification.closest('.pc-record-item'));
+      }
+      return;
+    }
+    const metal = event.target.closest('[data-pc-metal]');
+    if (metal) {
+      const section = metal.closest('.pc-record-item');
+      updateWeightPresets(section, metal.value);
+      refreshClassificationSection(section);
+      return;
+    }
+    const weightBasis = event.target.closest('[data-pc-form] select[name^="weightBasis-"]');
+    if (weightBasis) {
+      const index = weightBasis.name.slice('weightBasis-'.length);
+      const gross = weightBasis.value === 'gross';
+      const label = weightBasis.closest('.pc-record-item').querySelector(`[data-pc-weight-label="${index}"]`);
+      const help = weightBasis.closest('.pc-record-item').querySelector(`[data-pc-weight-help="${index}"]`);
+      const weightInput = weightBasis.closest('.pc-record-item').querySelector('[data-pc-weight-input]');
+      label.textContent = gross ? 'Gross weight per item' : 'Fine weight per item';
+      if (weightInput) weightInput.step = 'any';
+      help.textContent = gross
+        ? 'Fineness is required and will be applied to this gross weight. Enter no more than five decimal places.'
+        : 'This is the fine-metal content per item; fineness is retained as descriptive data only.';
+      return;
+    }
+    const weightPreset = event.target.closest('[data-pc-weight-preset]');
+    if (weightPreset && weightPreset.value !== '') {
+      const index = weightPreset.dataset.pcWeightPreset;
+      const form = weightPreset.closest('form');
+      const section = weightPreset.closest('.pc-record-item');
+      const metal = inputValue(form, `metal-${index}`);
+      const preset = WEIGHT_PRESETS[metal] && WEIGHT_PRESETS[metal][Number(weightPreset.value)];
+      if (!preset) throw new Error('The selected weight shortcut is unavailable.');
+      form.elements.namedItem(`weightBasis-${index}`).value = 'fine';
+      form.elements.namedItem(`weightPerPiece-${index}`).value = String(preset[1]);
+      form.elements.namedItem(`weightUnit-${index}`).value = preset[2];
+      section.querySelector(`[data-pc-weight-label="${index}"]`).textContent = 'Fine weight per item';
+      section.querySelector(`[data-pc-weight-help="${index}"]`).textContent = 'This is the fine-metal content per item; fineness is retained as descriptive data only.';
+      weightPreset.value = '';
+      return;
+    }
+    const include = event.target.closest('[data-pc-include]');
+    if (include) {
+      const section = include.closest('.pc-record-item');
+      section.classList.toggle('pc-skipped', !include.checked);
+      section.querySelectorAll('input:not([data-pc-include]), select, textarea').forEach((input) => { input.disabled = !include.checked; });
+      return;
+    }
+    const select = event.target.closest('[data-pc-form] select[name^="form-"]');
+    if (!select) return;
+    const index = select.name.slice('form-'.length);
+    const form = select.closest('form');
+    const loose = select.value === 'loose';
+    const units = form.elements.namedItem(`unitsPerPackage-${index}`);
+    const packageCondition = form.querySelector(`[data-pc-package="${index}"]`);
+    const assay = form.querySelector(`[data-pc-extra="assay"][data-pc-index="${index}"]`);
+    const grading = form.querySelector(`[data-pc-extra="grading"][data-pc-index="${index}"]`);
+    const quantityLabel = form.querySelector(`[data-pc-quantity-label="${index}"]`);
+    const costLabel = form.querySelector(`[data-pc-cost-label="${index}"]`);
+    const retailLabel = form.querySelector(`[data-pc-retail-label="${index}"]`);
+    const unitsLabel = form.querySelector(`[data-pc-units-label="${index}"]`);
+    if (units) {
+      units.disabled = loose;
+      if (loose) units.value = '1';
+    }
+    if (packageCondition) packageCondition.hidden = loose;
+    if (loose && packageCondition) packageCondition.querySelector('select').value = 'unknown';
+    if (quantityLabel) quantityLabel.textContent = loose ? 'Loose pieces' : 'Number of packages';
+    if (costLabel) costLabel.textContent = loose ? 'Cost per piece ($)' : 'Cost per package ($)';
+    if (retailLabel) retailLabel.textContent = loose ? 'Retail value per piece ($)' : 'Retail value per package ($)';
+    if (unitsLabel) unitsLabel.textContent = loose ? 'Pieces per package (loose)' : 'Pieces in each package';
+    if (assay) {
+      assay.hidden = select.value !== 'assay-card';
+      assay.open = select.value === 'assay-card';
+    }
+    if (grading) {
+      grading.hidden = select.value !== 'graded-holder';
+      grading.open = select.value === 'graded-holder';
+    }
+  }
+
+  function onSubmit(event) {
+    const form = event.target.closest('[data-pc-form]');
+    if (!form) return;
+    event.preventDefault();
+    saveRecord(form);
+  }
+
+  const modalContent = document.getElementById('mlst');
+  modalContent.addEventListener('click', (event) => { onClick(event).catch((error) => show('Personal Collection', 'Action failed', errorHtml(error))); });
+  modalContent.addEventListener('pointerdown', (event) => {
+    const trigger = event.target.closest('[data-pc-ratio-trigger]');
+    if (!trigger || (event.button !== 0 && event.pointerType === 'mouse')) return;
+    ratioHoldStart = { x: event.clientX, y: event.clientY };
+    ratioHoldTimer = setTimeout(() => {
+      ratioHoldTimer = null;
+      ratioHoldFired = true;
+      const options = document.getElementById(trigger.getAttribute('aria-controls'));
+      if (options) {
+        trigger.setAttribute('aria-expanded', 'true');
+        options.hidden = false;
+      }
+    }, 650);
+  });
+  modalContent.addEventListener('pointermove', (event) => {
+    if (!ratioHoldTimer || !ratioHoldStart) return;
+    if (Math.abs(event.clientX - ratioHoldStart.x) > 10 || Math.abs(event.clientY - ratioHoldStart.y) > 10) {
+      clearTimeout(ratioHoldTimer);
+      ratioHoldTimer = null;
+      ratioHoldStart = null;
+    }
+  });
+  modalContent.addEventListener('pointerup', () => {
+    if (ratioHoldTimer) clearTimeout(ratioHoldTimer);
+    ratioHoldTimer = null;
+    ratioHoldStart = null;
+    if (ratioHoldFired) setTimeout(() => { ratioHoldFired = false; }, 0);
+  });
+  modalContent.addEventListener('pointercancel', () => {
+    if (ratioHoldTimer) clearTimeout(ratioHoldTimer);
+    ratioHoldTimer = null;
+    ratioHoldStart = null;
+    ratioHoldFired = false;
+  });
+  modalContent.addEventListener('change', onChange);
+  modalContent.addEventListener('submit', onSubmit);
+  modalContent.addEventListener('focusin', (event) => {
+    const input = event.target.closest('[data-pc-money]');
+    if (!input) return;
+    if (input.dataset.pcRawValue != null) {
+      input.value = input.dataset.pcRawValue;
+      delete input.dataset.pcRawValue;
+      return;
+    }
+    if (!input.value.trim()) return;
+    const value = parsedMoneyInput(input.value);
+    if (value !== null) input.value = String(value);
+  });
+  modalContent.addEventListener('focusout', (event) => {
+    const input = event.target.closest('[data-pc-money]');
+    if (!input || !input.value.trim()) return;
+    const value = parsedMoneyInput(input.value);
+    if (value !== null) {
+      input.dataset.pcRawValue = String(value);
+      input.value = currency(value);
+    }
+  });
+  modalContent.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-pc-money]');
+    if (input) {
+      delete input.dataset.pcRawValue;
+      return;
+    }
+    const classification = event.target.closest('[data-pc-classification-custom="type"]');
+    if (classification) refreshVariantOptions(classification.closest('.pc-record-item'));
+  });
+  document.getElementById('mhactions').addEventListener('click', (event) => {
+    if (!event.target.closest('[data-pc-action]')) return;
+    onClick(event).catch((error) => show('Personal Collection', 'Action failed', errorHtml(error)));
+  });
+
+  const gsr = document.querySelector('.gsr');
+  let keyboardOpened = false;
+  if (root.bindHold) root.bindHold(gsr, openPersonalCollection, 650);
+  gsr.addEventListener('click', () => {
+    if (!lpF && !keyboardOpened) openPersonalCollection();
+  });
+  gsr.addEventListener('keydown', (event) => {
+    if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+      event.preventDefault();
+      keyboardOpened = true;
+      openPersonalCollection();
+    }
+  });
+  gsr.addEventListener('keyup', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') setTimeout(() => { keyboardOpened = false; }, 0);
+  });
+
+  root.openPersonalCollection = openPersonalCollection;
+  root.openPurchaseRecording = async function () {
+    try {
+      await loadCollection();
+      pendingBasket = root.getBasketCollectionItems();
+      showRecordForm(pendingBasket, null, 'record');
+    } catch (error) {
+      show('Record Basket as Owned', 'Could not load', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    }
+  };
+})(window);

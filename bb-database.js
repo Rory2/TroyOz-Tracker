@@ -1,4 +1,4 @@
-/* TroyMelt Database v1.0 (bb-database-v1.js) */
+/* Troy-O'z Tracker Database v1.0 (bb-database-v1.js) */
 window.BB = (() => {
   /*== CHAPTER 1: CORE CONSTANTS, FLAGS, LINKS & LOT PRESETS ==*/
   const G = 31.1035,
@@ -239,66 +239,22 @@ window.BB = (() => {
       ]
     };
 
+  for (const metal of Object.keys(cat)) {
+    for (const section of cat[metal]) {
+      for (const group of section) {
+        for (const item of group.i) {
+          const slug = item[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          item.catalogId = `metals-${metal}-${slug}`;
+        }
+      }
+    }
+  }
+
   return {
     version: '1.0',
     ch1: { G, P, B, FL, F9, F4, F0, F2, S9, S4, UM, P3, MX, ZA, AT, MI, CM, SA, PM, BR, FV1, T10, T20, T25, R20, P30, G10, G4, G2, B5, B10 },
     ch2: { cat },
     ch3: { notes }
   };
-})();
-
-/* === Mode Separation: Normal Mode (Logo OFF) vs. Tally Mode (Logo ON) === */
-(() => {
-  const logo = document.querySelector('header h1');
-  const syncLogoMode = () => {
-    if (!logo) return;
-    const isAlt = logo.classList.contains('alt') ||
-                  logo.classList.contains('on') ||
-                  logo.classList.contains('active') ||
-                  document.body.classList.contains('alt');
-    document.body.classList.toggle('logo-on', isAlt);
-  };
-
-  if (logo) {
-    logo.addEventListener('click', () => setTimeout(syncLogoMode, 0), true);
-  }
-
-  /* Block Spot 12M Chart hold in Normal Mode (Logo OFF) */
-  ['pointerdown', 'touchstart', 'mousedown'].forEach((evt) => {
-    document.addEventListener(evt, (e) => {
-      if (!document.body.classList.contains('logo-on') && e.target.closest('.sp')) {
-        e.stopImmediatePropagation();
-      }
-    }, true);
-  });
-
-  /* Ensure Left Flag Rail only toggles multiplier drawer (no long-press) */
-  ['pointerdown', 'touchstart', 'mousedown'].forEach((evt) => {
-    document.addEventListener(evt, (e) => {
-      if (e.target.closest('td.rail')) {
-        e.stopImmediatePropagation();
-      }
-    }, true);
-  });
-
-  /* Long-press Chrome Basket bar in Tally Mode to empty basket */
-  const bbar = document.getElementById('bbar');
-  if (bbar) {
-    let bTimer = null;
-    const startHold = () => {
-      if (!document.body.classList.contains('logo-on')) return;
-      bTimer = setTimeout(() => {
-        if (typeof bsk !== 'undefined' && Array.isArray(bsk)) bsk.length = 0;
-        if (typeof updBsk === 'function') updBsk();
-      }, 550);
-    };
-    const clearHold = () => { if (bTimer) { clearTimeout(bTimer); bTimer = null; } };
-    bbar.addEventListener('pointerdown', startHold);
-    bbar.addEventListener('pointerup', clearHold);
-    bbar.addEventListener('pointerleave', clearHold);
-    bbar.addEventListener('pointercancel', clearHold);
-  }
-
-  syncLogoMode();
 })();
 

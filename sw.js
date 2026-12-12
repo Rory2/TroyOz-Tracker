@@ -1,11 +1,14 @@
-javascript
-const CACHE_NAME = 'bb-v53';
+const CACHE_NAME = 'bb-v71';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './bb-database.js',
+  './collection-core.js',
+  './collection-store.js',
+  './collection-ui.js',
+  './collection-worker.js',
   './manifest.json',
   './LICENSE.md',
   './README.md',
