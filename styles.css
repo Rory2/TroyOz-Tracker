@@ -1425,7 +1425,9 @@ body:not(.logo-on) #lst {
 
 /* Metal-agnostic Obsidian/Platinum Basket Chrome */
 #bbar,
-#lpm.bsk-m {
+#lpm.bsk-m,
+#lpm.pc-chrome {
+    --bg: #080b10;
     --s1: #0c1017;
     --s2: #151c28;
     --sh: #1e2838;
@@ -1435,6 +1437,7 @@ body:not(.logo-on) #lst {
     --as: rgba(226, 232, 240, .12);
     --tp: #f8fafc;
     --ts: #94a3b8;
+    --tm: #64748b;
     --cgrad: linear-gradient(180deg, #161d2b 0%, #0c1017 100%)
 }
 
@@ -1588,20 +1591,31 @@ body:not(.logo-on) #lst {
     color: #fbbf24
 }
 
-.pc-header-pill {
-    min-height: 24px;
-    padding: 3px 7px;
-    border: 1px solid var(--ab);
-    border-radius: 999px;
-    background: var(--as);
-    color: var(--ac);
-    font-size: 9px;
-    font-weight: 800;
+.pc-summary-item.is-unvalued > span,
+.pc-summary-item.is-unvalued b {
+    color: var(--ts)
+}
+
+.pc-backup-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px
+}
+
+.pc-backup-actions button {
+    min-height: 32px;
+    padding: 5px 9px;
+    border: 1px solid var(--bs);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ts);
+    font: inherit;
+    font-size: 10px;
     cursor: pointer
 }
 
-.pc-header-pill:hover,
-.pc-header-pill:focus-visible {
+.pc-backup-actions button:hover,
+.pc-backup-actions button:focus-visible {
     border-color: var(--ac);
     outline: none
 }
@@ -1832,7 +1846,8 @@ body:not(.logo-on) #lst {
 .pc-item-sub {
     color: var(--ts);
     font-size: 9.5px;
-    line-height: 1.4
+    line-height: 1.4;
+    overflow-wrap: anywhere
 }
 
 .pc-detail-row {
@@ -1854,16 +1869,8 @@ body:not(.logo-on) #lst {
 
 .pc-category-columns {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px
-}
-
-.pc-category-columns.is-silver-selected {
-    grid-template-columns: minmax(0, 3fr) minmax(96px, 1fr)
-}
-
-.pc-category-columns.is-gold-selected {
-    grid-template-columns: minmax(96px, 1fr) minmax(0, 3fr)
 }
 
 .pc-category-column {
@@ -1907,12 +1914,12 @@ body:not(.logo-on) #lst {
     outline-offset: 2px
 }
 
-.pc-category-column.is-silver .pc-category-metal b,
+.pc-category-column.is-silver .pc-category-metal,
 .pc-category-column.is-silver .pc-category-row b {
     color: #38bdf8
 }
 
-.pc-category-column.is-gold .pc-category-metal b,
+.pc-category-column.is-gold .pc-category-metal,
 .pc-category-column.is-gold .pc-category-row b {
     color: #fbbf24
 }
@@ -2214,6 +2221,16 @@ body:not(.logo-on) #lst {
     background: rgba(0, 0, 0, .14)
 }
 
+.pc-record-item.is-ag {
+    border-left: 3px solid #38bdf8;
+    background: linear-gradient(90deg, rgba(56, 189, 248, .11), transparent 44%)
+}
+
+.pc-record-item.is-au {
+    border-left: 3px solid #fbbf24;
+    background: linear-gradient(90deg, rgba(251, 191, 36, .12), transparent 44%)
+}
+
 .pc-record-item h3 {
     margin: 0;
     color: var(--tp);
@@ -2298,6 +2315,20 @@ body:not(.logo-on) #lst {
     user-select: text
 }
 
+.pc-field input[hidden] {
+    display: none
+}
+
+.pc-individual-row {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--bs)
+}
+
+.pc-individual-row button {
+    margin-top: 6px
+}
+
 .pc-field input:disabled {
     opacity: .55
 }
@@ -2320,6 +2351,48 @@ body:not(.logo-on) #lst {
     margin-top: 7px
 }
 
+.pc-custom-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px
+}
+
+.pc-custom-wide {
+    grid-column: 1 / -1
+}
+
+.pc-custom-item .pc-field input,
+.pc-custom-item .pc-field select {
+    min-height: 38px
+}
+
+.pc-custom-item .pc-field select {
+    text-overflow: ellipsis
+}
+
+.pc-classification-reset {
+    align-self: flex-start;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ac);
+    font: inherit;
+    cursor: pointer
+}
+
+.pc-custom-item .pc-expand > .pc-field {
+    margin-top: 7px
+}
+
+.pc-custom-form > .pc-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+    background: var(--s1)
+}
+
 .pc-detail {
     display: flex;
     flex-direction: column;
@@ -2338,29 +2411,32 @@ body:not(.logo-on) #lst {
 }
 
 @media (max-width: 480px) {
-    .pc-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr))
+    #lpm.pc-chrome {
+        padding: 8px
     }
 
-    .pc-summary-item:not(:nth-child(4n)) {
-        border-right: 0
+    #lpm.pc-chrome .mcrd.pc-modal {
+        padding: 9px
     }
 
-    .pc-summary-item:nth-child(odd) {
-        border-right: 1px solid var(--bs)
+    .mcrd.pc-modal .mhd {
+        top: -9px;
+        margin: -9px -9px 8px;
+        padding: 9px 9px 8px
     }
 
-    .pc-summary-item:nth-child(-n+2) {
-        border-bottom: 1px solid var(--bs)
+    .pc-summary-item {
+        padding: 7px 3px;
+        overflow-wrap: anywhere
     }
 
-    .pc-category-columns {
-        grid-template-columns: 1fr
+    .pc-summary-item span,
+    .pc-summary-item small {
+        font-size: 9px
     }
 
-    .pc-category-columns.is-silver-selected,
-    .pc-category-columns.is-gold-selected {
-        grid-template-columns: minmax(0, 1fr)
+    .pc-summary-item b {
+        font-size: clamp(9px, 2.8vw, 12px)
     }
 
 }

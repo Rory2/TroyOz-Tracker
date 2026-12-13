@@ -54,6 +54,51 @@ test('uses recorded fineness with gross weight and parses catalog fineness label
   assert.equal(CollectionCore.parseFineness('Variant|No fineness'), null);
 });
 
+test('supplies contextual catalog types and variants without mixing families', () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync('bb-database.js', 'utf8'), context);
+  const catalog = context.window.BB.ch2.cat;
+  const dimes = CollectionCore.catalogClassifications(catalog, 'silver', 'U.S. 90% Silver Coins', 'U.S. Dime');
+  assert.ok(dimes.types.includes('U.S. Dime'));
+  assert.ok(dimes.variants.includes('Mercury'));
+  assert.ok(!dimes.variants.includes('Standing Liberty'));
+  const bars = CollectionCore.catalogClassifications(catalog, 'silver', 'Full Troy Ounce & Heavy Bars', 'Struck Bar');
+  assert.ok(bars.types.includes('Poured Bar'));
+  assert.ok(bars.variants.includes('Asahi'));
+  assert.equal(CollectionCore.catalogClassifications(catalog, 'gold', 'U.S. 90% Silver Coins', 'U.S. Dime').types.length, 0);
+  assert.deepEqual(CollectionCore.catalogClassifications(catalog, 'gold', 'Current U.S. Bullion Coins', '1/10 ozt Amer. Gold Eagle / Buffalo').variants, ['American Gold Eagle']);
+});
+
+test('splits loose pieces into independently editable records and preserves backup details', () => {
+  const base = entry({ form: 'loose', quantity: 2, unitsPerPackage: 1, sealed: false, packageCondition: 'unknown', batchId: 'batch-1' });
+  let next = 0;
+  const pieces = CollectionCore.splitLooseEntry(base, [{ serial: 'A', toning: 'Toned' }, { serial: 'B', toning: '' }], () => `piece-${++next}`);
+  assert.deepEqual(pieces.map((piece) => [piece.id, piece.quantity, piece.serial, piece.toning]), [['piece-1', 1, 'A', 'Toned'], ['piece-2', 1, 'B', '']]);
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: pieces, batches: [{ id: 'batch-1', createdAt: base.createdAt, entryIds: pieces.map((piece) => piece.id) }] });
+  assert.equal(backup.entries[0].toning, 'Toned');
+  const result = CollectionCore.calculateHoldings(pieces, { silver: 30, gold: 2000 });
+  assert.equal(result.totals.silver.pieces, 2);
+  assert.equal(result.totals.silver.cost, 240);
+  assert.throws(() => CollectionCore.splitLooseEntry(base, [{ serial: 'A', toning: '' }], () => 'x'), /one individual details row/);
+  assert.throws(() => CollectionCore.validateEntry({ ...base, serial: 'x'.repeat(161) }), /serial details/);
+  assert.equal(CollectionCore.validateEntry(entry()).serial, undefined);
+});
+
+test('lists Buffalo nickels at face value without a fictional market estimate', () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync('bb-database.js', 'utf8'), context);
+  const silverCoins = context.window.BB.ch2.cat.silver[0];
+  const nickel = silverCoins.flatMap((group) => group.i).find((item) => item[0] === 'U.S. Buffalo Nickel');
+  assert.equal(nickel[2], 0.05);
+  assert.equal(nickel[3], 0);
+  assert.equal(nickel[4], null);
+  assert.equal(nickel[5].find((lot) => lot[1] === 'Roll of 40')[0], 40);
+  assert.equal(CollectionCore.parseFineness(nickel[1]), null);
+  const result = CollectionCore.calculateHoldings([entry({ name: nickel[0], fineOztPerPiece: nickel[3], quantity: 1, unitsPerPackage: 40 })], { silver: 30, gold: 2000 });
+  assert.equal(result.totals.silver.fineOzt, 0);
+  assert.equal(result.totals.silver.pieces, 40);
+});
+
 test('converts custom gram weights to troy ounces and rejects unknown units', () => {
   assert.equal(CollectionCore.weightToOzt(31.1034768, 'g'), 1);
   assert.equal(CollectionCore.weightToOzt(1, 'ozt'), 1);

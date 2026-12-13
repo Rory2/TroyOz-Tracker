@@ -9,6 +9,57 @@
   const PACKAGE_CONDITIONS = ['intact', 'opened', 'damaged', 'unknown'];
   const ITEM_CONDITIONS = ['Unknown', 'Uncirculated / BU', 'Proof', 'About Uncirculated', 'Extremely Fine', 'Very Fine', 'Fine', 'Good', 'Circulated', 'Damaged', 'Other'];
   const TROY_OUNCE_GRAMS = 31.1034768;
+  const FINENESS_PRESETS = [
+    ['35% silver', 0.35], ['40% silver', 0.4], ['90% (.900)', 0.9],
+    ['.625', 0.625], ['.720', 0.72], ['.800', 0.8], ['.833', 0.833], ['.835', 0.835], ['.9167 (22k)', 0.9167],
+    ['.925 Sterling', 0.925], ['.958 Britannia', 0.958], ['.986', 0.986],
+    ['.990', 0.99], ['.999', 0.999], ['.9999', 0.9999], ['.99999', 0.99999],
+    ['24k (pure)', 1], ['23k (.9583)', 0.9583], ['21k (.875)', 0.875], ['18k (.750)', 0.75], ['14k (.585)', 0.585], ['12k (.500)', 0.5], ['10k (.417)', 0.417], ['9k (.375)', 0.375]
+  ];
+  const SERIES = {
+    'U.S. Dime': ['Roosevelt', 'Mercury', 'Barber', 'Seated Liberty'],
+    'U.S. Quarter': ['Washington', 'Standing Liberty', 'Barber', 'Seated Liberty'],
+    'U.S. Half Dollar': ['Kennedy (1964)', 'Franklin', 'Walking Liberty', 'Barber', 'Seated Liberty'],
+    'U.S. Morgan / Peace / Commem Dollar': ['Morgan', 'Peace', 'Modern commemorative'],
+    'U.S. War Nickel': ['Jefferson wartime nickel'],
+    'U.S. 40% Kennedy Half Dollar': ['Kennedy silver clad'],
+    'U.S. $1.00 Gold Dollar': ['Liberty Head', 'Indian Princess'],
+    'U.S. $2.50 Quarter Eagle': ['Liberty Head', 'Indian Head'],
+    'U.S. $5.00 Half Eagle': ['Liberty Head', 'Indian Head', 'Modern commemorative'],
+    'U.S. $10.00 Eagle': ['Liberty Head', 'Indian Head', 'Modern commemorative'],
+    'U.S. $20.00 Double Eagle': ['Liberty Head', 'Saint-Gaudens'],
+    '80% Silver Dollar': ['Voyageur', 'Commemorative'],
+    'U.S. 40% Eisenhower Dollar': ['Uncirculated', 'Proof'],
+    'U.S. Buffalo Nickel': ['Type 1 (raised mound)', 'Type 2 (recessed ground)'],
+    '10 / 20 Corona': ['Original', 'Restrike'],
+    '100 Corona': ['Original', 'Restrike'],
+    '2 Pesos': ['Original', 'Restrike'],
+    '2.5 Pesos': ['Original', 'Restrike'],
+    '10 Francs': ['Swiss', 'French'],
+    '20 Francs': ['Swiss', 'French']
+  };
+
+  function catalogClassifications(catalog, metal, category, type) {
+    const groups = (catalog[metal] || []).flat().filter((group) => group.g === category);
+    if (!groups.length) return { types: [], variants: [] };
+    const types = groups.flatMap((group) => group.i.map((item) => item[0]));
+    const bullionFamily = /Gram Weights|Fractional Troy Ounce|Full Troy Ounce & Heavy Bars|Gram Bars & CombiBars|Troy Ounce Bars & Rounds/.test(category);
+    if (bullionFamily) {
+      types.push('Round', 'Poured Bar', 'Struck Bar', 'CombiBar');
+    }
+    let variants = SERIES[type] || [];
+    if (/Amer\. Gold Eagle \/ Buffalo/.test(type)) variants = type.startsWith('1 ozt ') ? ['American Gold Eagle', 'American Gold Buffalo'] : ['American Gold Eagle'];
+    else if (['Round', 'Poured Bar', 'Struck Bar', 'CombiBar'].includes(type)) {
+      variants = ['APMEX', 'Asahi', 'PAMP Suisse', 'Perth Mint', 'Royal Canadian Mint', 'Scottsdale Mint', 'Sunshine Mint', 'Valcambi'];
+    } else if (bullionFamily && /Bar \/ Round/.test(type)) {
+      variants = ['Round', 'Poured Bar', 'Struck Bar'];
+    } else if (bullionFamily && /Bar/.test(type)) {
+      variants = ['Poured', 'Struck'];
+    } else if (['U.S. Sovereign Bullion', 'World Sovereign & Junk Silver', 'World Bullion Coins'].includes(category) && type && type !== '80% Silver Dollar') {
+      variants = ['Bullion', 'Proof', 'Uncirculated'];
+    }
+    return { types: Array.from(new Set(types)), variants: variants.slice() };
+  }
 
   function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -91,6 +142,11 @@
         throw new TypeError(`Collection entry has an invalid ${field}.`);
       }
     });
+    ['serial', 'toning'].forEach((field) => {
+      if (entry[field] != null && (typeof entry[field] !== 'string' || entry[field].length > 160)) {
+        throw new TypeError(`Collection entry has invalid ${field} details.`);
+      }
+    });
     if (typeof entry.condition !== 'string' || entry.condition.length > 100) throw new TypeError('Collection entry has an invalid condition.');
     if (typeof entry.description !== 'string' || entry.description.length > 2000) throw new TypeError('Collection entry has an invalid description.');
     if (entry.collectorValueSource !== null && (typeof entry.collectorValueSource !== 'string' || entry.collectorValueSource.length > 160)) {
@@ -106,6 +162,16 @@
       throw new TypeError('Grading details are invalid.');
     }
     return { ...entry, type: entry.type ? entry.type.trim() : '', variant: entry.variant ? entry.variant.trim() : '' };
+  }
+
+  function splitLooseEntry(entry, details, makeId) {
+    validateEntry(entry);
+    if (!Array.isArray(details) || !details.length) return [entry];
+    if (entry.form !== 'loose' || entry.quantity !== details.length) {
+      throw new TypeError('Add one individual details row for each loose piece.');
+    }
+    if (entry.serial || entry.toning) throw new TypeError('Use either the single-item fields or the individual details rows, not both.');
+    return details.map((detail) => validateEntry({ ...entry, id: makeId(), quantity: 1, serial: detail.serial, toning: detail.toning }));
   }
 
   function createBreakdownNode(label) {
@@ -296,5 +362,5 @@
     return { format: FORMAT, version: VERSION, entries, batches };
   }
 
-  return { FORMAT, VERSION, FORMS, PACKAGE_CONDITIONS, ITEM_CONDITIONS, parseFineness, formatCurrency, weightToOzt, parseGrossWeight, validateEntry, calculateHoldings, matchesCollectionFilter, validateBackup };
+  return { FORMAT, VERSION, FORMS, PACKAGE_CONDITIONS, ITEM_CONDITIONS, FINENESS_PRESETS, catalogClassifications, splitLooseEntry, parseFineness, formatCurrency, weightToOzt, parseGrossWeight, validateEntry, calculateHoldings, matchesCollectionFilter, validateBackup };
 });

@@ -261,6 +261,8 @@
                     /strip/i.test(label) && /combibar/i.test(found.it[0]) ? 'combi-strip' :
                     /sheet|strip/i.test(label) ? 'other' : 'loose',
                 isPackaged = form !== 'loose';
+            const fineness = /Amer\. Gold Eagle \/ Buffalo/.test(found.it[0])
+                ? null : window.CollectionCore.parseFineness(found.it[1]);
             return {
                 catalogItemId: found.it.catalogId || null,
                 name: found.it[0],
@@ -268,11 +270,8 @@
                 category: found.group,
                 basketKey: key,
                 fineOztPerPiece: found.it[3],
-                fineness: window.CollectionCore.parseFineness(found.it[1]),
-                grossOztPerPiece: (() => {
-                    const fineness = window.CollectionCore.parseFineness(found.it[1]);
-                    return fineness ? found.it[3] / fineness : null;
-                })(),
+                fineness,
+                grossOztPerPiece: fineness ? found.it[3] / fineness : null,
                 form,
                 quantity: isPackaged ? quantity : quantity * lot,
                 unitsPerPackage: isPackaged ? lot : 1,
@@ -468,7 +467,7 @@
             opnBsk() } bDx = 0;
         bEl = null }
     /*==MODALS==*/
-    function shwM(ttl, bdg, html) { $('lpm').classList.remove('bsk-m');
+    function shwM(ttl, bdg, html) { $('lpm').classList.remove('bsk-m', 'pc-chrome');
         window.getSelection()?.removeAllRanges();
         $('mtt').innerHTML = ttl;
         $('mbdg').innerText = bdg;
@@ -478,7 +477,7 @@
         $('lpm').classList.add('op') }
 
     function clsM(e) { if (e && e.target !== $('lpm')) return;
-        $('lpm').classList.remove('op', 'bsk-m') }
+        $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome') }
 
     function opnChart(metal) {
         const isAu = metal === 'gold',
@@ -513,7 +512,8 @@
             tv = parseFloat($('tgt').value) || 0,
             shp = effShp(),
             cb = cbMult(),
-            mb = Math.max(0, ((oz * tv) - shp) * cb);
+            grossBid = oz === 0 ? (typeof it[2] === 'number' ? it[2] : 1) * tp : oz * tv,
+            mb = Math.max(0, (grossBid - shp) * cb);
         shwM(`${it[0]} <span class="qbdg">${tp}x</span>`, 'Auction Calc', `<div class="cboxm"><div class="crow"><span>Pure ${curM==='gold'?'Gold':'Silver'} (${tp} pc):</span><b>${oz.toFixed(4)} ozt</b></div><div class="crow"><span>Live Melt / Your Max Bid:</span><b>${fUsd(oz*sp,0)} / ${fUsd(mb,0)}</b></div><div class="crow"><span>Active Shipping / CB:</span><b>${cmb?'Combined ($0)':fUsd(shp,0)} · ${cbOn?cbPct+'%':'Off'}</b></div><input type="number" id="aprc" placeholder="Enter Listing / Bid Price ($)" step="any" oninput="updCalc(${oz},${sp},${mb},${shp},${cb})"><div id="cres"></div></div>`);
         setTimeout(() => { let el = $('aprc'); if (el) { el.focus();
                 updCalc(oz, sp, mb, shp, cb) } }, 40) }
@@ -599,7 +599,7 @@
                     const fv = (typeof it[2] === 'number' ? it[2] : 1) * tp;
                     meltStr = f2(0);
                     bidStr = f2(Math.max(0, (fv - shp) * cb));
-                    mktStr = `${f2(it[4][0] * tp)} – ${f2(it[4][1] * tp)}`;
+                    mktStr = Array.isArray(it[4]) ? `${f2(it[4][0] * tp)} – ${f2(it[4][1] * tp)}` : 'Mkt unavailable';
                 } else {
                     meltStr = f2(oz * spot[curM]);
                     bidStr = f2(((oz * tv) - shp) * cb);

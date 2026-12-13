@@ -76,6 +76,12 @@ window.BB = (() => {
             ['1 ozt Krugerrand', `South Africa · South African Mint|${F9}`, 'o:1', 1, [.07, .14], T25, 0, 'ZA'],
             ['1 ozt Britannia', `United Kingdom · Royal Mint|${F9}`, 'o:1', 1, [.07, .15], T25, 0, 'GB']
           ]
+        },
+        {
+          g: 'U.S. Non-Silver Coins',
+          i: [
+            ['U.S. Buffalo Nickel', '1913–1938 · Copper / nickel · No silver|Face Value Exception', .05, 0, null, [[1, '1 Coin'], [10, '10 Coins'], [40, 'Roll of 40']], [['Buffalo Nickel (1913–1938)', P + 'buffalo-nickel/83/most-active']], 'US']
+          ]
         }
       ],
       [
@@ -221,6 +227,7 @@ window.BB = (() => {
         rNote([
           ['U.S. 90% Silver:', ['Pre-1965 Dimes, Quarters, Half Dollars, Morgan/Peace Dollars (1878–1935), and Modern 90% Commems are calculated at {90%} pure silver.', 'U.S. Trade Dollars (1873–1885) are 420 grains of {90%} silver ({0.7874 ozt}).']],
           ['U.S. 40% & 35% Silver:', ['1965–1970 Kennedy Halves, 1971–1976 Silver Ike Dollars, and 1976-S 3-Coin Sets are {40%} fine.', '1942–1945 Wartime Jefferson Nickels are {35%} fine.']],
+          ['Buffalo Nickels:', ['1913–1938 Buffalo nickels are 75% copper and 25% nickel, with {0.0000 ozt} of precious metal. Bids use {$0.05 face value} per coin; collectible value is not estimated.']],
           ['World Sovereign Silver:', ['Eagles, Krugerrands, Britannias, Philharmonics, Libertads, and Pandas (30g post-2015; 1 ozt pre-2016) are {.999} fine.', 'Maples and Kangaroos are {.9999} fine.', 'Pre-1968 Canadian Dollars are {.800} fine.']]
         ]),
         rNote([
