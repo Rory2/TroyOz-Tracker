@@ -14,8 +14,11 @@ test('chooses collection shapes from the most specific available classification'
   const mixed = { name: '1/10 ozt Bar / Round', type: '1/10 ozt Bar / Round' };
   assert.deepEqual(CatalogState.collectionItemShapes({ ...mixed, variant: 'Round' }), ['round']);
   assert.deepEqual(CatalogState.collectionItemShapes({ ...mixed, variant: 'Poured Bar' }), ['bar']);
+  assert.deepEqual(CatalogState.collectionItemShapes({ ...mixed, variant: 'Poured' }), ['bar']);
   assert.deepEqual(CatalogState.collectionItemShapes(mixed), ['round', 'bar']);
   assert.deepEqual(CatalogState.collectionItemShapes({ name: 'Struck Round' }), ['round']);
+  assert.deepEqual(CatalogState.collectionItemShapes({ variant: 'Struck', type: 'Round', name: 'Gold round' }), ['round']);
+  assert.deepEqual(CatalogState.collectionItemShapes({ variant: 'Struck', type: 'Gold Bar', name: 'Gold bar' }), ['bar']);
   assert.deepEqual(CatalogState.collectionItemShapes({ name: 'Custom bullion', type: 'Bullion - Poured' }), ['bar']);
   assert.deepEqual(CatalogState.collectionItemShapes({ name: 'Holding' }, 'Gold Assay Bar'), ['bar']);
   assert.deepEqual(CatalogState.collectionItemShapes({ name: 'Silver Eagle' }), ['round']);

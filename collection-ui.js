@@ -3,6 +3,8 @@
   const store = root.CollectionStore;
   const formLabels = {
     loose: 'Loose',
+    'cardboard-flip': 'Cardboard flip',
+    capsule: 'Clear capsule',
     roll: 'Roll',
     tube: 'Tube',
     'assay-card': 'Assay / Card',
@@ -13,6 +15,8 @@
   };
   const formCountNames = {
     loose: ['loose', 'loose'],
+    'cardboard-flip': ['cardboard flip', 'cardboard flips'],
+    capsule: ['capsule', 'capsules'],
     roll: ['roll', 'rolls'],
     tube: ['tube', 'tubes'],
     'assay-card': ['Assay / Card', 'Assay / Cards'],
@@ -21,7 +25,7 @@
     'graded-holder': ['slab', 'slabs'],
     other: ['other package', 'other packages']
   };
-  const formCountOrder = ['roll', 'tube', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other', 'loose'];
+  const formCountOrder = ['roll', 'tube', 'cardboard-flip', 'capsule', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other', 'loose'];
   const CUSTOM_CLASSIFICATION = '__custom__';
   const WEIGHT_PRESETS = {
     gold: [
@@ -265,7 +269,7 @@
     const quantity = entry.quantity === 1 ? '' : `${entry.quantity} × `;
     const packageLabel = entry.form === 'loose' ? 'loose' : entry.form === 'assay-card' ? formName(entry.form) : formName(entry.form).toLowerCase();
     const packageCount = entry.unitsPerPackage > 1 ? ` · ${entry.unitsPerPackage} pieces each` : '';
-    const individual = [entry.serial ? `Serial: ${entry.serial}` : '', entry.toning].filter(Boolean).join(' · ');
+    const individual = [entry.issuer, entry.serial ? `Serial: ${entry.serial}` : '', entry.toning].filter(Boolean).join(' · ');
     const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
     return `<button type="button" class="pc-entry ${metalClass}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
       <span class="pc-entry-main">
@@ -556,7 +560,10 @@
       ? related.map((entry) => entry.type || entry.name)
       : related.filter((entry) => type && (entry.type || entry.name) === type).map((entry) => entry.variant))
       .concat(catalogs.flatMap((catalog) => fieldName === 'type' ? catalog.types : catalog.variants));
-    if (customForm && fieldName === 'type') values.push('Round', 'Bullion - Poured', 'Bullion - Stamped / Struck', 'Poured Bar', 'Struck Bar', 'CombiBar');
+    if (customForm && fieldName === 'type') {
+      values.push('Round', 'Bullion - Poured', 'Bullion - Stamped / Struck', 'Poured Bar', 'Struck Bar', 'CombiBar');
+    }
+    if (metal === 'gold' && fieldName === 'type') values.push('Raw');
     if (customForm && fieldName === 'variant' && ['Bullion - Poured', 'Bullion - Stamped / Struck'].includes(type)) {
       const barType = type === 'Bullion - Poured' ? 'Poured Bar' : 'Struck Bar';
       values.push(...familyOptions(metal).flatMap((family) => core.catalogClassifications(root.BB.ch2.cat, metal, family, barType).variants));
@@ -656,9 +663,9 @@
         ${retailOverrideFields(index, null)}
         ${field(name('collectorValueSource'), 'Estimate source', '')}${field(name('collectorValueAsOf'), 'Estimate date', '', 'date')}
       </div>${retailPreview(index)}<p class="pc-weight-help">Automatic values follow spot; entering a retail value or floor overrides them. The signed adjustment changes the profile range. The 1 g floor is $3 per piece, even in intact sheets. Enter the issue year when known; an unknown year may receive a common-date estimate.</p></details>
-      <details class="pc-expand" data-pc-individual="${index}"><summary>Serial number / toning</summary><div class="pc-form-grid">
-        ${field(name('serial'), 'Serial number (one piece)', '')}${field(name('toning'), 'Toning / individual note (one piece)', '')}
-      </div><p class="pc-weight-help">For multiple loose pieces, leave the fields above blank and add one row per piece. Each will be saved as a separate entry with the shared details and cost per piece.</p>
+      <details class="pc-expand" data-pc-individual="${index}"><summary>Issuer / serial</summary><div class="pc-form-grid">
+        ${field(name('issuer'), 'Issuer', '')}${field(name('serial'), 'Serial number (one piece)', '')}
+      </div><p class="pc-weight-help" data-pc-loose-help>For multiple loose pieces with different serial numbers, leave the serial field above blank and add one row per piece. Each will be saved as a separate entry with the shared details and cost per piece.</p>
         <div data-pc-individual-rows></div><div class="pc-actions"><button type="button" data-pc-action="add-individual">Add individual piece</button></div>
       </details>
       <details class="pc-expand"><summary>Notes</summary>${notesField(name('description'), '')}</details>
@@ -757,17 +764,18 @@
           ${field(inputName('gradingLabelId'), 'Certification / label ID', grading.labelId)}
         </div>
       </details>
-      <details class="pc-expand" data-pc-individual="${index}"${isLoose ? '' : ' hidden'}>
-        <summary>Serial number / toning</summary>
+      <details class="pc-expand" data-pc-individual="${index}">
+        <summary>Issuer / serial</summary>
         <div class="pc-form-grid">
+          ${field(inputName('issuer'), 'Issuer', existing ? existing.issuer || '' : '')}
           ${field(inputName('serial'), 'Serial number (one piece)', existing ? existing.serial || '' : '')}
-          ${field(inputName('toning'), 'Toning / individual note (one piece)', existing ? existing.toning || '' : '')}
         </div>
-        ${existing ? '' : `<p class="pc-weight-help">For multiple loose pieces, leave the fields above blank and add one row per piece. Each will be saved as a separate entry with the shared details and cost per piece.</p>
-        <div data-pc-individual-rows></div>
-        <div class="pc-actions"><button type="button" data-pc-action="add-individual">Add individual piece</button></div>`}
+        ${existing ? '' : `<p class="pc-weight-help" data-pc-loose-help${isLoose ? '' : ' hidden'}>For multiple loose pieces with different serial numbers, leave the serial field above blank and add one row per piece. Each will be saved as a separate entry with the shared details and cost per piece.</p>
+        <div data-pc-individual-rows${isLoose ? '' : ' hidden'}></div>
+        <div class="pc-actions"><button type="button" data-pc-action="add-individual"${isLoose ? '' : ' hidden'}>Add individual piece</button></div>`}
       </details>
       ${notesField(inputName('description'), existing ? existing.description : '')}
+      ${existing && existing.toning ? field(inputName('toning'), 'Previously recorded toning', existing.toning) : ''}
     </section>`;
   }
 
@@ -872,14 +880,14 @@
       throw new TypeError('Fineness is required when gross item weight is selected.');
     }
     const serial = inputValue(form, nameFor('serial'));
-    const toning = inputValue(form, nameFor('toning'));
+    const issuer = inputValue(form, nameFor('issuer'));
     const year = inputValue(form, nameFor('year'));
     if (year && !/^\d{4}(?:-[a-z])?$/i.test(year)) throw new TypeError('Issue year must be four digits, optionally followed by a mintmark (for example 1970-D).');
     if (/^1942-d$/i.test(year) && inputValue(form, nameFor('type')) === 'U.S. War Nickel') {
       throw new TypeError('A 1942-D nickel is not a silver war nickel. Choose a different item.');
     }
-    if ((serial || toning) && (formType !== 'loose' || quantity !== 1)) {
-      throw new TypeError('Single-item serial and toning details require one loose piece.');
+    if (serial && (quantity !== 1 || unitsPerPackage !== 1)) {
+      throw new TypeError('A single-item serial number requires one piece.');
     }
     const metal = inputValue(form, nameFor('metal'));
     const entry = {
@@ -911,8 +919,9 @@
       collectorValueSource: inputValue(form, nameFor('collectorValueSource')) || null,
       collectorValueAsOf: inputValue(form, nameFor('collectorValueAsOf')) || null,
       description: inputValue(form, nameFor('description')),
+      issuer,
       serial,
-      toning,
+      toning: existing ? inputValue(form, nameFor('toning')) : '',
       assay: formType === 'assay-card'
         ? { issuer: inputValue(form, nameFor('assayIssuer')), serial: inputValue(form, nameFor('assaySerial')) }
         : { issuer: '', serial: '' },
@@ -972,8 +981,9 @@
     const section = form.querySelectorAll('.pc-record-item')[index];
     const details = Array.from(section.querySelectorAll('[data-pc-individual-row]')).map((row) => ({
       serial: row.querySelector('[data-pc-serial]').value.trim(),
-      toning: row.querySelector('[data-pc-toning]').value.trim()
+      toning: ''
     }));
+    if (entry.form !== 'loose' && details.length) throw new TypeError('Switch back to Loose and remove individual piece rows before changing form.');
     return core.splitLooseEntry(entry, details, () => makeId('entry'));
   }
 
@@ -1051,8 +1061,8 @@
         ${detailRow('Condition', entry.condition)}
         ${detailRow('Packaging', packageText)}
         ${detailRow('Fineness', entry.fineness == null ? '' : finenessLabel(entry.fineness))}
-        ${entry.form === 'loose' || entry.serial ? detailRow('Serial number', entry.serial) : ''}
-        ${entry.form === 'loose' || entry.toning ? detailRow('Toning / individual note', entry.toning) : ''}
+        ${detailRow('Issuer', entry.issuer)}
+        ${detailRow('Serial number', entry.serial)}
       </div>
       <div class="pc-detail-section-title">Weight</div>
       <div class="pc-detail-grid">
@@ -1075,7 +1085,7 @@
       ${resultRow && resultRow.retailSource === 'profile' ? '<p class="pc-note">Based on a common-issue profile; collectible and graded values may differ.</p>' : ''}
       ${entry.form === 'assay-card' || entry.assay.issuer || entry.assay.serial ? `<div class="pc-detail-section-title">Assay / card</div><div class="pc-detail-grid">${detailRow('Assay issuer', entry.assay.issuer)}${detailRow('Assay serial / number', entry.assay.serial)}</div>` : ''}
       ${entry.form === 'graded-holder' || entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-section-title">Grading</div><div class="pc-detail-grid">${detailRow('Grading service', entry.grading.service)}${detailRow('Grade', entry.grading.grade)}${detailRow('Certification / label ID', entry.grading.labelId, true)}</div>` : ''}
-      <div class="pc-description"><b>Notes</b><span>${displayValue(entry.description)}</span></div>
+      <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
       <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button></div>
       <div class="pc-detail-pagination"><button type="button" data-pc-action="entry" data-id="${escapeHtml(previous ? previous.id : '')}"${previous ? '' : ' disabled'}>← Previous</button><span>Swipe to browse<br>${index + 1} of ${ordered.length}</span><button type="button" data-pc-action="entry" data-id="${escapeHtml(next ? next.id : '')}"${next ? '' : ' disabled'}>Next →</button></div>
     </div>`;
@@ -1319,7 +1329,7 @@
     }
     if (action === 'add-individual') {
       const rows = button.closest('[data-pc-individual]').querySelector('[data-pc-individual-rows]');
-      rows.insertAdjacentHTML('beforeend', `<div class="pc-individual-row" data-pc-individual-row><div class="pc-form-grid"><label class="pc-field">Serial number<input type="text" maxlength="160" data-pc-serial></label><label class="pc-field">Toning / individual note<input type="text" maxlength="160" data-pc-toning></label></div><button type="button" data-pc-action="remove-individual">Remove piece</button></div>`);
+      rows.insertAdjacentHTML('beforeend', `<div class="pc-individual-row" data-pc-individual-row><div class="pc-form-grid"><label class="pc-field">Serial number<input type="text" maxlength="160" data-pc-serial></label></div><button type="button" data-pc-action="remove-individual">Remove piece</button></div>`);
       return;
     }
     if (action === 'remove-individual') {
@@ -1496,7 +1506,14 @@
       if (unitsField) unitsField.hidden = loose;
     }
     if (packageCondition) packageCondition.hidden = loose;
-    if (individual) individual.hidden = !loose;
+    if (individual) {
+      const individualRows = individual.querySelector('[data-pc-individual-rows]');
+      if (individualRows) {
+        individualRows.hidden = !loose;
+        individual.querySelector('[data-pc-action="add-individual"]').hidden = !loose;
+        individual.querySelector('[data-pc-loose-help]').hidden = !loose;
+      }
+    }
     if (loose && packageCondition) packageCondition.querySelector('select').value = 'unknown';
     if (quantityLabel) quantityLabel.textContent = loose ? 'Loose pieces' : 'Number of packages';
     if (costLabel) costLabel.textContent = loose ? 'Cost per piece ($)' : 'Cost per package ($)';

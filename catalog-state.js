@@ -37,15 +37,17 @@
   }
 
   function collectionItemShapes(entry, catalogName) {
+    let barHint = false;
     for (const description of [entry.variant, entry.type, entry.name, catalogName]) {
       if (!description) continue;
       const round = /\bround\b/i.test(description);
       const bar = /bar\b/i.test(description);
-      if (round && bar) return ['round', 'bar'];
+      if (round && bar) return barHint ? ['bar'] : ['round', 'bar'];
       if (round) return ['round'];
-      if (bar || /\b(?:poured|stamped|struck)\b/i.test(description)) return ['bar'];
+      if (bar) return ['bar'];
+      if (/\b(?:poured|stamped|struck)\b/i.test(description)) barHint = true;
     }
-    return ['round'];
+    return [barHint ? 'bar' : 'round'];
   }
 
   function migrate(state, legacyIds, index) {

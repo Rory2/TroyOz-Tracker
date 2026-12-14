@@ -1805,15 +1805,20 @@ body:not(.logo-on) #lst {
 
 .pc-entry-list-heading {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    gap: 8px
+    gap: 8px;
+    margin-top: 8px;
+    padding: 11px 10px;
+    border: 1px solid var(--bs);
+    border-radius: 8px;
+    background: var(--s2)
 }
 
 .pc-entry-list-heading h3 {
     margin: 0;
     color: var(--tp);
-    font-size: 11px;
+    font-size: 13px;
     letter-spacing: 0;
     text-transform: none
 }
@@ -2008,13 +2013,13 @@ body:not(.logo-on) #lst {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 9px;
+    padding: 12px 10px;
     border: 1px solid var(--bs);
     border-radius: 8px;
     background: var(--s2);
     color: var(--tp);
     font: inherit;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 800;
     text-align: left;
     cursor: pointer
@@ -2604,6 +2609,16 @@ body:not(.logo-on) #lst {
     width: 14px;
     height: 14px;
     color: var(--ac)
+}
+
+.pc-collection-icons .ic.r {
+    width: 12px;
+    height: 12px
+}
+
+.pc-collection-icons .ic.b {
+    width: 8px;
+    height: 14px
 }
 
 .pc-item-icons .glb {

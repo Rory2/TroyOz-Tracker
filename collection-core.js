@@ -5,7 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const FORMAT = 'precious-metals-collection';
   const VERSION = 1;
-  const FORMS = ['loose', 'roll', 'tube', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other'];
+  const FORMS = ['loose', 'cardboard-flip', 'capsule', 'roll', 'tube', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other'];
   const PACKAGE_CONDITIONS = ['intact', 'opened', 'damaged', 'unknown'];
   const ITEM_CONDITIONS = ['Unknown', 'Uncirculated / BU', 'Proof', 'About Uncirculated', 'Extremely Fine', 'Very Fine', 'Fine', 'Good', 'Circulated', 'Damaged', 'Other'];
   const TROY_OUNCE_GRAMS = 31.1034768;
@@ -449,7 +449,7 @@
         throw new TypeError(`Collection entry has an invalid ${field}.`);
       }
     });
-    ['serial', 'toning'].forEach((field) => {
+    ['issuer', 'serial', 'toning'].forEach((field) => {
       if (entry[field] != null && (typeof entry[field] !== 'string' || entry[field].length > 160)) {
         throw new TypeError(`Collection entry has invalid ${field} details.`);
       }

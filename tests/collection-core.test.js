@@ -53,6 +53,18 @@ const silver3540Entry = (type, variant, condition, overrides = {}) => entry({
   ...overrides
 });
 
+test('preserves holder forms, issuer and legacy toning in backups', () => {
+  for (const form of ['cardboard-flip', 'capsule']) {
+    const item = entry({ form, issuer: 'Example Mint', serial: '123', toning: 'Golden', quantity: 1, unitsPerPackage: 1 });
+    const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [item], batches: [] });
+    assert.equal(backup.entries[0].form, form);
+    assert.equal(backup.entries[0].issuer, 'Example Mint');
+    assert.equal(backup.entries[0].toning, 'Golden');
+    assert.equal(CollectionCore.calculateHoldings([item], { silver: 30, gold: 2000 }).totals.silver.pieces, 1);
+  }
+  assert.throws(() => CollectionCore.validateEntry(entry({ issuer: 'x'.repeat(161) })), /issuer details/);
+});
+
 test('values packages using current spot and independent cost and retail values', () => {
   const result = CollectionCore.calculateHoldings([entry()], { silver: 30, gold: 2000 });
   assert.equal(result.rows[0].itemCount, 100);
