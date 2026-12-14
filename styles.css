@@ -61,8 +61,25 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-height: 100px;
+    box-sizing: border-box;
+    isolation: isolate;
     padding: 8px 0 11px;
     margin-bottom: 8px
+}
+
+.hdr::before {
+    content: "";
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: url('./circular-badge-512.png') center / contain no-repeat;
+    opacity: .42;
+    pointer-events: none;
+    z-index: -1
 }
 
 .tw {
@@ -91,6 +108,7 @@ body {
     -webkit-text-fill-color: transparent;
     position: relative;
     z-index: 2;
+    filter: drop-shadow(0 2px 3px #04070d) drop-shadow(0 0 5px #04070d);
     transition: filter .25s
 }
 
@@ -114,24 +132,13 @@ body {
     background: linear-gradient(90deg, transparent 0%, #38bdf8 18%, #bae6fd 44%, #fef08a 56%, #f59e0b 82%, transparent 100%);
     position: relative;
     z-index: 2;
+    box-shadow: 0 0 6px #04070d;
     transition: opacity .2s
 }
 
 .tw.on .tul {
     -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 10px);
     mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 10px)
-}
-
-.tug {
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 165px;
-    height: 16px;
-    background: radial-gradient(ellipse at 32% 0%, rgba(56, 189, 248, .22) 0%, transparent 65%), radial-gradient(ellipse at 68% 0%, rgba(245, 158, 11, .22) 0%, transparent 65%);
-    pointer-events: none;
-    z-index: 1
 }
 
 .gsr,
@@ -206,28 +213,31 @@ body {
     box-shadow: 0 0 6px #34d399
 }
 
-/* Engraved Hallmark Mode Tag Between .ttl Wordmark & .tul Underline */
+/* Engraved Hallmark Mode Tag */
 .tw::after {
     content: "AUCTION";
-    order: 2;
-    margin-top: 1.5px;
-    font-size: 6px;
+    order: 3;
+    position: relative;
+    z-index: 3;
+    margin-top: 3px;
+    font-size: 11.25px;
     font-weight: 800;
-    letter-spacing: 2.6px;
+    letter-spacing: 2px;
     line-height: 1;
-    color: rgba(148, 163, 184, 0.72);
+    color: #e2e8f0;
+    text-shadow: 0 1px 3px #04070d, 0 0 5px #04070d;
     transition: color .25s ease, text-shadow .25s ease
 }
 
 .tw .tul {
-    order: 3;
+    order: 2;
     margin-top: 2px
 }
 
 .tw.on::after {
     content: "STACKER";
-    color: rgba(252, 211, 77, 0.92);
-    text-shadow: 0 0 8px rgba(251, 191, 36, 0.35)
+    color: #fcd34d;
+    text-shadow: 0 1px 3px #04070d, 0 0 5px #04070d, 0 0 8px rgba(251, 191, 36, 0.35)
 }
 
 /*==CTRL==*/
@@ -1633,7 +1643,8 @@ body:not(.logo-on) #lst {
     border-top-color: #38bdf8
 }
 
-.pc-summary-item.is-ag > span {
+.pc-summary-item.is-ag > span,
+.pc-summary-item.is-ag b {
     color: #38bdf8
 }
 
@@ -1641,7 +1652,8 @@ body:not(.logo-on) #lst {
     border-top-color: #fbbf24
 }
 
-.pc-summary-item.is-au > span {
+.pc-summary-item.is-au > span,
+.pc-summary-item.is-au b {
     color: #fbbf24
 }
 
@@ -2190,8 +2202,16 @@ body:not(.logo-on) #lst {
     overflow-wrap: anywhere
 }
 
-.pc-category-value .pc-category-melt {
+.pc-category-column.is-silver .pc-category-melt {
     color: #38bdf8
+}
+
+.pc-category-column.is-gold .pc-category-melt {
+    color: #fbbf24
+}
+
+.pc-category-column.is-other .pc-category-melt {
+    color: var(--ts)
 }
 
 .pc-category-value .pc-category-paid {
@@ -2352,6 +2372,23 @@ body:not(.logo-on) #lst {
     text-transform: none
 }
 
+.pc-record-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px
+}
+
+.pc-record-heading h3 {
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere
+}
+
+.pc-record-heading h3:only-child {
+    text-align: left
+}
+
 .pc-record-item.pc-skipped {
     opacity: .48
 }
@@ -2362,12 +2399,10 @@ body:not(.logo-on) #lst {
     gap: 6px;
     color: var(--ac);
     font-size: 10px;
-    font-weight: 700
-}
-
-.pc-note .pc-include {
-    margin-top: 6px;
-    min-height: 28px
+    font-weight: 700;
+    flex: none;
+    min-height: 32px;
+    cursor: pointer
 }
 
 .pc-include input {
@@ -2419,6 +2454,7 @@ body:not(.logo-on) #lst {
 }
 
 .pc-field input,
+.pc-field textarea,
 .pc-field select {
     width: 100%;
     min-width: 0;
@@ -2514,10 +2550,127 @@ body:not(.logo-on) #lst {
 .pc-detail {
     display: flex;
     flex-direction: column;
+    gap: 6px;
+    touch-action: pan-y
+}
+
+.pc-detail-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    color: var(--ts);
+    font-size: 10px
+}
+
+.pc-detail-pagination span {
+    text-align: center;
+    line-height: 1.4
+}
+
+.pc-detail-pagination button:first-child {
+    justify-self: start
+}
+
+.pc-detail-pagination button:last-child {
+    justify-self: end
+}
+
+.pc-detail-pagination button {
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 1px solid var(--ab);
+    border-radius: 8px;
+    background: var(--as);
+    color: var(--ac);
+    font-weight: 700;
+    cursor: pointer
+}
+
+.pc-detail-pagination button:disabled {
+    opacity: .4;
+    cursor: default
+}
+
+.pc-detail-values {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--bs);
+    border-radius: 10px;
+    background: var(--bs)
+}
+
+.pc-detail-values > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    padding: 10px 5px;
+    background: var(--s2);
+    overflow-wrap: anywhere
+}
+
+.pc-detail-values span,
+.pc-detail-section-title {
+    color: var(--ts);
+    font-size: 10px;
+    font-weight: 700
+}
+
+.pc-detail-values b {
+    color: var(--tp);
+    font-size: clamp(9px, 2.8vw, 12px);
+    font-variant-numeric: tabular-nums
+}
+
+.pc-detail-values small {
+    color: var(--ts);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums
+}
+
+.pc-detail.is-ag .pc-detail-values > div:nth-child(2) b {
+    color: #38bdf8
+}
+
+.pc-detail.is-au .pc-detail-values > div:nth-child(2) b {
+    color: #fbbf24
+}
+
+.pc-detail-section-title {
+    padding: 8px 2px 2px;
+    text-transform: uppercase;
+    letter-spacing: .06em
+}
+
+.pc-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px
 }
 
+.pc-detail-grid .pc-detail-row {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere
+}
+
+.pc-detail-grid .pc-detail-row b {
+    text-align: left
+}
+
+.pc-detail-grid .pc-detail-row.is-wide {
+    grid-column: 1 / -1
+}
+
 .pc-description {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
     margin: 2px 0;
     padding: 8px;
     border-radius: 7px;
@@ -2526,6 +2679,10 @@ body:not(.logo-on) #lst {
     font-size: 11px;
     white-space: pre-wrap;
     overflow-wrap: anywhere
+}
+
+.pc-description b {
+    color: var(--tp)
 }
 
 @media (max-width: 480px) {

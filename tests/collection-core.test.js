@@ -1560,6 +1560,17 @@ test('converts custom gram weights to troy ounces and rejects unknown units', ()
   assert.throws(() => CollectionCore.weightToOzt(1, 'oz'), /unit must be ozt or g/);
 });
 
+test('totals the fine weight of a multi-piece strip using gross weight and fineness', () => {
+  const strip = entry({
+    form: 'combi-strip', quantity: 1, unitsPerPackage: 5,
+    grossOztPerPiece: CollectionCore.weightToOzt(1, 'g'),
+    fineOztPerPiece: 0, fineness: 0.999
+  });
+  const row = CollectionCore.calculateHoldings([strip], { silver: 43.4, gold: 3700 }).rows[0];
+  assert.ok(Math.abs(row.fineOzt - CollectionCore.weightToOzt(4.995, 'g')) < 1e-12);
+  assert.equal(row.cost, 120);
+});
+
 test('accepts gross weights with up to five decimal places', () => {
   assert.equal(CollectionCore.parseGrossWeight('0.00001'), 0.00001);
   assert.equal(CollectionCore.parseGrossWeight('1.'), 1);

@@ -491,6 +491,8 @@
         $('mtt').innerHTML = ttl;
         $('mbdg').innerText = bdg;
         $('mhactions').innerHTML = '';
+        $('lpm').querySelector('.mcls').hidden = false;
+        $('lpm').querySelector('.mcls').setAttribute('aria-label', 'Close dialog');
         $('lpm').querySelector('.mcrd').classList.remove('pc-modal');
         $('mlst').innerHTML = html;
         $('lpm').classList.add('op') }

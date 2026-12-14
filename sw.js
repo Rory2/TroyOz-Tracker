@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bb-v118';
+const CACHE_NAME = 'bb-v124';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,8 @@ const ASSETS = [
   './LICENSE.md',
   './README.md',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './circular-badge-512.png'
 ];
 
 // 1. Pre-cache core app files on install

@@ -66,6 +66,7 @@ node --test tests/collection-core.test.js tests/catalog-state.test.js
 | **Left Flag / Globe Rail** | Open Roll / Tube multiplier drawer | — | — |
 | **Basket Bar** | **Stacker:** Open editable Basket modal | Clear basket | — |
 | **GSR Pill** | Open Personal Collection | Open Personal Collection | — |
+| **Collection item details** | Previous / Next buttons browse entries | — | Browse previous / next entry |
 
 ## Personal Collection
 
@@ -75,7 +76,7 @@ The collection modal is available by tapping or long-pressing the GSR pill, with
 
 Catalog prices are broad, spot-linked shopping guides, not grade-specific appraisals. In Stacker mode, long-press a coin with a PCGS link to open its series or country guide for more specific research. A guide may not list every date, size or special issue.
 
-Category totals group Buffalo nickels and non-gold Trump dollars with zero recorded precious metal under **Other**, beneath Gold. Their precious-metal melt is $0; cost and recorded market values remain in combined totals, but Other is excluded from silver/gold ratios. Gold Buffalo coins and the Trump gold proof remain under Gold. The category header's Mkt label compares the combined retail midpoint with total cost, and stays neutral when any holding lacks a retail value.
+Category totals group Buffalo nickels and non-gold Trump dollars with zero recorded precious metal under **Other**, beneath Gold; Other is hidden when empty. Their precious-metal melt is $0; cost and recorded market values remain in combined totals, but Other is excluded from silver/gold ratios. Gold Buffalo coins and the Trump gold proof remain under Gold. The category header's Mkt label compares the combined retail midpoint with total cost, and stays neutral when any holding lacks a retail value. Item details summarize gross weight per piece (or recorded fine weight if gross is unavailable), melt, cost and retail; total weights and notes appear below. Weight is shown in grams and troy ounces, with the item's identified unit first in the summary; if no unit can be identified, troy ounces are shown first. Browse entries in newest-first collection order with a horizontal swipe or the Previous / Next buttons; X returns to the collection overview.
 
 Use **Export** for a versioned JSON backup. Imports are validated before writing and offer an explicit merge (new IDs only) or replace choice. Earlier backups remain valid; when Type is blank, the entry name groups it under its category, and recorded variants appear beneath it. The collection disclaimer appears at the bottom of the overview.
 
@@ -430,7 +431,7 @@ The purity disclosure distinguishes [early .958 silver Britannias](https://bulli
 
 Type choices include the catalog items in the selected family; series, mint, and custom choices depend on the type. Fineness presets use familiar coin percentages, decimal fineness, or karat labels; custom fineness is entered as a decimal. For loose items, open **Serial number / toning** to record one item's details, or add one row per piece to save separately editable entries with shared purchase details. Exported backups include those details.
 
-The custom-item form pairs related fields for portrait use. Bullion types include rounds, poured, and stamped / struck pieces; retail estimates, individual details, and notes are optional expandable sections.
+The custom-item form pairs related fields for portrait use. Bullion types include rounds, poured, and stamped / struck pieces; retail estimates, individual details, and notes are optional expandable sections. Notes support multiple lines and appear on the item detail page.
 
 Buffalo nickels are listed under U.S. non-silver coins for navigation. They contain no precious metal: the auction calculation uses $0.05 face value per coin, not an estimated collectible market price. Collection totals include zero silver ounces for these coins.
 
