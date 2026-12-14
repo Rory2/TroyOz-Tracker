@@ -1784,6 +1784,8 @@ body:not(.logo-on) #lst {
 
 .pc-entry-head {
     display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11px
 }
 
@@ -1978,6 +1980,10 @@ body:not(.logo-on) #lst {
 .pc-category-metal.is-selected {
     outline: 1px solid var(--ab);
     outline-offset: 2px
+}
+
+.pc-category-metal > span:first-child {
+    font-size: 13px
 }
 
 .pc-category-column.is-silver .pc-category-metal,
@@ -2548,10 +2554,74 @@ body:not(.logo-on) #lst {
 }
 
 .pc-detail {
+    --pc-detail-accent: #cbd5e1;
     display: flex;
     flex-direction: column;
     gap: 6px;
     touch-action: pan-y
+}
+
+.pc-detail.is-ag {
+    --pc-detail-accent: #38bdf8
+}
+
+.pc-detail.is-au {
+    --pc-detail-accent: #fbbf24
+}
+
+#lpm.pc-chrome .mtt {
+    min-width: 0
+}
+
+.pc-item-heading,
+.pc-item-icons {
+    display: flex;
+    align-items: center;
+    gap: 7px
+}
+
+.pc-item-heading {
+    overflow-wrap: anywhere
+}
+
+.pc-item-heading.is-ag {
+    color: #38bdf8
+}
+
+.pc-item-heading.is-au {
+    color: #fbbf24
+}
+
+.pc-item-heading.is-other {
+    color: #cbd5e1
+}
+
+.pc-item-icons {
+    flex-shrink: 0
+}
+
+.pc-person-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--ac)
+}
+
+.pc-item-icons .glb {
+    color: #38bdf8
+}
+
+.pc-item-icons.is-au .glb {
+    color: #fbbf24
+}
+
+.pc-item-icons .ic {
+    background: radial-gradient(circle at 28% 26%, #fff 0%, #e2e8f0 28%, #94a3b8 68%, #475569 100%);
+    border-color: #f8fafc #475569 #334155 #e2e8f0
+}
+
+.pc-item-icons.is-au .ic {
+    background: radial-gradient(circle at 28% 26%, #fefce8 0%, #fde047 28%, #d97706 68%, #78350f 100%);
+    border-color: #fef9c3 #78350f #451a03 #fde68a
 }
 
 .pc-detail-pagination {
@@ -2641,6 +2711,8 @@ body:not(.logo-on) #lst {
 
 .pc-detail-section-title {
     padding: 8px 2px 2px;
+    color: var(--pc-detail-accent);
+    font-size: 12px;
     text-transform: uppercase;
     letter-spacing: .06em
 }
@@ -2682,7 +2754,8 @@ body:not(.logo-on) #lst {
 }
 
 .pc-description b {
-    color: var(--tp)
+    color: var(--pc-detail-accent);
+    font-size: 12px
 }
 
 @media (max-width: 480px) {

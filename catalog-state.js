@@ -36,6 +36,18 @@
     return index;
   }
 
+  function collectionItemShapes(entry, catalogName) {
+    for (const description of [entry.variant, entry.type, entry.name, catalogName]) {
+      if (!description) continue;
+      const round = /\bround\b/i.test(description);
+      const bar = /bar\b/i.test(description);
+      if (round && bar) return ['round', 'bar'];
+      if (round) return ['round'];
+      if (bar || /\b(?:poured|stamped|struck)\b/i.test(description)) return ['bar'];
+    }
+    return ['round'];
+  }
+
   function migrate(state, legacyIds, index) {
     if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('Invalid saved app state.');
     const version = state.stateVersion == null ? 1 : state.stateVersion;
@@ -75,5 +87,5 @@
     return { state: result, migrated: version === 1 };
   }
 
-  return { VERSION, indexCatalog, migrate, groupWorldCountries };
+  return { VERSION, indexCatalog, migrate, groupWorldCountries, collectionItemShapes };
 });

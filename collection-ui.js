@@ -63,6 +63,7 @@
   let collectionFilter = null;
   let categoryExpanded = false;
   let worker = null;
+  let detailTransition = null;
   let requestId = 0;
   const pendingRequests = new Map();
 
@@ -81,10 +82,26 @@
   }
 
   function detailWeight(ozt, preferredUnit) {
-    const grams = (ozt / core.weightToOzt(1, 'g')).toLocaleString('en-US', { maximumFractionDigits: 5 });
-    const ounces = ozt.toFixed(4);
+    const gramsValue = ozt / core.weightToOzt(1, 'g');
+    const grams = gramsValue > 0 && gramsValue < 0.00005 ? '<0.0001' : gramsValue.toLocaleString('en-US', { maximumFractionDigits: 4 });
+    const ounces = ozt > 0 && ozt < 0.00005 ? '<0.0001' : ozt.toFixed(4);
     const gramsFirst = preferredUnit ? preferredUnit === 'g' : ozt < 1;
     return gramsFirst ? `${grams} g · ${ounces} ozt` : `${ounces} ozt · ${grams} g`;
+  }
+
+  function editableNumber(value) {
+    return value !== 0 && Math.abs(value) < 0.00005 ? value.toExponential(3) : String(Number(value.toFixed(4)));
+  }
+
+  function numericField(name, label, value, min, placeholder = '') {
+    const display = value === '' ? '' : editableNumber(value);
+    const saved = value === '' ? '' : ` data-pc-raw-number="${escapeHtml(value)}" data-pc-display-number="${escapeHtml(display)}"`;
+    return `<label class="pc-field">${escapeHtml(label)}<input name="${name}" type="number" min="${min}" step="any" inputmode="decimal" value="${escapeHtml(display)}"${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ''}${saved}></label>`;
+  }
+
+  function detailPercent(value) {
+    if (value !== 0 && Math.abs(value) < 0.00005) return value < 0 ? '> -0.0001%' : '< 0.0001%';
+    return `${editableNumber(value)}%`;
   }
 
   function preferredWeightUnit(entry) {
@@ -186,15 +203,32 @@
   }
 
   function show(title, badge, html) {
+    if (detailTransition) {
+      detailTransition.cancel();
+      detailTransition = null;
+    }
     const modal = document.getElementById('lpm');
+    const collectionTitle = title === 'Personal Collection';
+    const shapes = collectionTitle && badge !== 'Loading' && badge !== 'Storage error'
+      ? ['round', 'bar'].filter((shape) => entries.some((entry) => root.getCollectionItemShapes(entry).includes(shape))) : [];
+    const heading = collectionTitle
+      ? `<span class="pc-item-heading"><span class="pc-item-icons pc-collection-icons" aria-hidden="true"><svg class="pc-person-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="4.5" r="3"></circle><path d="M2 14c0-3.1 2.7-5 6-5s6 1.9 6 5v1H2z"></path></svg>${root.renderCollectionShapes(shapes)}</span><span>Personal Collection</span></span>`
+      : title;
     const changingView = !modal.classList.contains('op') || !modal.classList.contains('pc-chrome')
-      || document.getElementById('mtt').innerHTML !== title;
-    root.shwM(title, badge, html);
+      || document.getElementById('mtt').innerHTML !== heading;
+    const leavingDetail = !!modalContent.querySelector('[data-pc-detail]');
+    root.shwM(heading, badge, html);
     modal.classList.add('pc-chrome');
     document.documentElement.classList.add('pc-open');
     const modalCard = document.querySelector('#lpm .mcrd');
     if (changingView) modalCard.scrollTop = 0;
-    modalCard.classList.toggle('pc-modal', title === 'Personal Collection');
+    modalCard.classList.toggle('pc-modal', collectionTitle);
+    if ((changingView || leavingDetail) && modalContent.animate && !(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      detailTransition = modalContent.animate(
+        [{ opacity: 0.9, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 180, easing: 'ease-out' }
+      );
+    }
   }
 
   function errorHtml(error) {
@@ -232,9 +266,10 @@
     const packageLabel = entry.form === 'loose' ? 'loose' : entry.form === 'assay-card' ? formName(entry.form) : formName(entry.form).toLowerCase();
     const packageCount = entry.unitsPerPackage > 1 ? ` · ${entry.unitsPerPackage} pieces each` : '';
     const individual = [entry.serial ? `Serial: ${entry.serial}` : '', entry.toning].filter(Boolean).join(' · ');
-    return `<button type="button" class="pc-entry ${core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag'}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
+    const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
+    return `<button type="button" class="pc-entry ${metalClass}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
       <span class="pc-entry-main">
-        <span class="pc-entry-head"><b>${escapeHtml(entry.name)}</b></span>
+        <span class="pc-entry-head"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.renderCollectionShapes(root.getCollectionItemShapes(entry))}</span><b>${escapeHtml(entry.name)}</b></span>
         <span class="pc-entry-meta">${escapeHtml(`${quantity}${packageLabel}${packageCount}${individual ? ` · ${individual}` : ''}`)}</span>
       </span>
       <span class="pc-entry-values" aria-label="Melt ${row ? currency(row.melt) : 'unavailable'}, cost ${currency(cost)}, estimated retail ${retail}">
@@ -379,13 +414,13 @@
       result = await calculateInWorker();
     } catch (error) {
       valuationRows = new Map();
-      show('Personal Collection', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}${entryListMarkup()}`);
+      show('Personal Collection', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}`);
       return;
     }
     valuationRows = new Map(result.rows.map((row) => [row.id, row]));
     breakdownPanelId = 0;
     show('Personal Collection', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}
-      ${ratioMarkup(result)}${categoryMarkup(result)}${entryResultsMarkup()}${entryListMarkup()}
+      ${ratioMarkup(result)}${categoryMarkup(result)}${entryResultsMarkup()}
       <div class="pc-actions"><button type="button" data-pc-action="add-custom">Add custom item</button></div>
       <input class="pc-file" type="file" accept="application/json,.json" data-pc-import>
       <p class="pc-note">Retail prices can vary widely. Market estimates use spot-based multipliers informed by observed premiums. They are not appraisals or resale guarantees; some are below melt. Choose the correct category, type, variant, weight and condition; gold assay bars require Original packaging. Manual values override estimates; totals exclude unvalued items. Ratios exclude Other; retail uses range midpoints. Melt is precious-metal value at the last available spot. Checked basket lines are removed after they are saved.</p>
@@ -428,7 +463,7 @@
   }
 
   function entryResultsMarkup() {
-    return '<div data-pc-entry-results></div>';
+    return `<div data-pc-entry-results>${entryListMarkup()}</div>`;
   }
 
   function entryMatchesFilter(entry, filter) {
@@ -564,13 +599,13 @@
     const legacy = existing && (existing.retailLowPct != null || existing.retailHighPct != null);
     return `${moneyField(`retailFloorPerPiece-${index}`, 'Retail floor override per piece ($)', value('retailFloorPerPiece'))}
       ${legacy ? `
-      <label class="pc-field">Custom low premium (%)<input name="retailLowPct-${index}" type="number" min="-100" step="any" value="${escapeHtml(value('retailLowPct'))}"></label>
-      <label class="pc-field">Custom high premium (%)<input name="retailHighPct-${index}" type="number" min="-100" step="any" value="${escapeHtml(value('retailHighPct'))}"></label>` : ''}`;
+      ${numericField(`retailLowPct-${index}`, 'Custom low premium (%)', value('retailLowPct'), -100)}
+      ${numericField(`retailHighPct-${index}`, 'Custom high premium (%)', value('retailHighPct'), -100)}` : ''}`;
   }
 
   function premiumField(index, existing) {
     const value = existing && existing.retailPremiumPct != null ? existing.retailPremiumPct : '';
-    return `<label class="pc-field">Custom premium adjustment (%)<input name="retailPremiumPct-${index}" type="number" min="-100" step="any" inputmode="decimal" value="${escapeHtml(value)}" placeholder="0"></label>`;
+    return numericField(`retailPremiumPct-${index}`, 'Custom premium adjustment (%)', value, -100, '0');
   }
 
   function retailPreview(index) {
@@ -643,6 +678,7 @@
     const grossOztPerPiece = existing ? existing.grossOztPerPiece : item.grossOztPerPiece;
     const weightBasis = grossOztPerPiece != null && fineness != null ? 'gross' : 'fine';
     const weightPerPiece = weightBasis === 'gross' ? grossOztPerPiece : existing ? existing.fineOztPerPiece : item.fineOztPerPiece;
+    const displayWeight = editableNumber(weightPerPiece);
     const family = existing ? existing.category : item.category || '';
     const type = existing ? existing.type || '' : item.type || '';
     const variant = existing ? existing.variant || '' : item.variant || '';
@@ -680,7 +716,7 @@
             { value: 'fine', label: 'Fine metal content' },
             { value: 'gross', label: 'Gross item weight' }
           ])}
-          <label class="pc-field"><span data-pc-weight-label="${index}">${weightBasis === 'gross' ? 'Gross weight per item' : 'Fine weight per item'}</span><input name="${inputName('weightPerPiece')}" type="number" min="0" step="any" value="${escapeHtml(weightPerPiece)}" data-pc-weight-input></label>
+          <label class="pc-field"><span data-pc-weight-label="${index}">${weightBasis === 'gross' ? 'Gross weight per item' : 'Fine weight per item'}</span><input name="${inputName('weightPerPiece')}" type="number" min="0" step="any" value="${escapeHtml(displayWeight)}" data-pc-weight-input data-pc-raw-weight="${escapeHtml(weightPerPiece)}" data-pc-display-weight="${escapeHtml(displayWeight)}" data-pc-weight-basis="${weightBasis}"></label>
           ${field(inputName('weightUnit'), 'Weight unit', 'ozt', 'text', [
             { value: 'ozt', label: 'Troy ounces (ozt)' },
             { value: 'g', label: 'Grams (g)' }
@@ -688,6 +724,7 @@
           <label class="pc-field"><span>Common fine-weight shortcuts</span><select data-pc-weight-preset="${index}"><option value="">Custom weight</option>${weightPresets.map((preset, presetIndex) => `<option value="${presetIndex}">${escapeHtml(preset[0])}</option>`).join('')}</select></label>
         </div>
         <small class="pc-weight-help" data-pc-weight-help="${index}">Gross weight accepts up to five decimal places. Fineness is applied when gross weight is selected.</small>
+        ${Number(displayWeight) !== weightPerPiece ? '<small class="pc-weight-help">Weight shown rounded; the original is kept unless you change it.</small>' : ''}
       </div>
       <div class="pc-form-grid">
         <label class="pc-field"><span data-pc-quantity-label="${index}">${form === 'loose' ? 'Loose pieces' : 'Number of packages'}</span><input name="${inputName('quantity')}" type="number" min="0" step="1" value="${quantity}"></label>
@@ -778,6 +815,7 @@
 
   function inputValue(form, name) {
     const input = form.elements.namedItem(name);
+    if (input && input.dataset.pcRawNumber != null && input.value === input.dataset.pcDisplayNumber) return input.dataset.pcRawNumber;
     return input ? input.value.trim() : '';
   }
 
@@ -817,9 +855,11 @@
     const weightBasis = inputValue(form, nameFor('weightBasis'));
     if (weightBasis !== 'fine' && weightBasis !== 'gross') throw new TypeError('Choose fine-metal content or gross item weight.');
     const weightUnit = inputValue(form, nameFor('weightUnit'));
-    const unchangedGross = existing && existing.grossOztPerPiece != null && weightUnit === 'ozt' &&
-      inputValue(form, nameFor('weightPerPiece')) === String(existing.grossOztPerPiece);
-    const weightPerPiece = form.dataset.pcCustomWeight === 'true' && weightBasis === 'gross' && !unchangedGross
+    const weightInput = form.elements.namedItem(nameFor('weightPerPiece'));
+    const unchangedWeight = weightInput && weightInput.dataset.pcRawWeight != null && weightUnit === 'ozt' &&
+      weightBasis === weightInput.dataset.pcWeightBasis && weightInput.value === weightInput.dataset.pcDisplayWeight;
+    const weightPerPiece = unchangedWeight ? Number(weightInput.dataset.pcRawWeight) :
+      form.dataset.pcCustomWeight === 'true' && weightBasis === 'gross'
       ? core.parseGrossWeight(inputValue(form, nameFor('weightPerPiece')))
       : inputNumber(form, nameFor('weightPerPiece'), 'Weight per item', false);
     const weightOzt = core.weightToOzt(weightPerPiece, weightUnit);
@@ -996,7 +1036,7 @@
     const unitLabel = entry.form === 'loose' ? 'piece' : 'package';
     return `<div class="pc-detail ${metalClass}" data-pc-detail="${escapeHtml(entry.id)}">
       <div class="pc-detail-values">
-        <div><span>${grossWeight == null ? 'Fine' : 'Gross'} / piece</span><b>${weightParts[0]}</b><small>${weightParts[1]}</small></div>
+        <div><span>${grossWeight == null ? 'Fine' : 'Gross'} / piece</span><b>${escapeHtml(weightParts[0])}</b><small>${escapeHtml(weightParts[1])}</small></div>
         <div><span>Current melt</span><b>${resultRow ? currency(resultRow.melt) : 'Unavailable'}</b></div>
         <div><span>Purchase cost</span><b>${currency(resultRow ? resultRow.cost : entry.purchaseCostPerUnit * entry.quantity)}</b></div>
         <div><span>Estimated retail${resultRow && resultRow.retailSource === 'manual' ? ' (manual)' : ''}</span><b>${resultRow ? retailText(resultRow.retailLow, resultRow.retailHigh, resultRow.retailSource === 'manual') : entry.collectorValuePerUnit == null ? 'Unavailable' : currency(entry.collectorValuePerUnit * entry.quantity)}</b></div>
@@ -1026,9 +1066,9 @@
         ${detailRow(`Cost per ${unitLabel}`, currency(entry.purchaseCostPerUnit))}
         ${detailRow('Purchase date', entry.purchaseDate)}
         ${entry.collectorValuePerUnit == null ? '' : detailRow(`Retail value per ${unitLabel}`, currency(entry.collectorValuePerUnit))}
-        ${entry.retailPremiumPct != null ? detailRow('Premium adjustment', `${entry.retailPremiumPct}%`) : ''}
+        ${entry.retailPremiumPct != null ? detailRow('Premium adjustment', detailPercent(entry.retailPremiumPct)) : ''}
         ${entry.retailFloorPerPiece != null ? detailRow('Retail floor override per piece', currency(entry.retailFloorPerPiece)) : ''}
-        ${entry.retailLowPct != null ? detailRow('Custom premium range', `${entry.retailLowPct}% – ${entry.retailHighPct}%`) : ''}
+        ${entry.retailLowPct != null ? detailRow('Custom premium range', `${detailPercent(entry.retailLowPct)} – ${detailPercent(entry.retailHighPct)}`) : ''}
         ${entry.collectorValueSource ? detailRow('Estimate source', entry.collectorValueSource) : ''}
         ${entry.collectorValueAsOf ? detailRow('Estimate date', entry.collectorValueAsOf) : ''}
       </div>
@@ -1047,7 +1087,8 @@
       show('Collection entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>');
       return;
     }
-    const title = escapeHtml(entry.name);
+    const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
+    const title = `<span class="pc-item-heading ${metalClass}"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.getCollectionItemIcons(entry)}</span><span>${escapeHtml(entry.name)}</span></span>`;
     const badge = `${entry.metal} · ${formName(entry.form)}`;
     show(title, badge, detailsMarkup(entry, valuationRows.get(id) || null));
     document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to collection');
@@ -1409,7 +1450,9 @@
       const preset = WEIGHT_PRESETS[metal] && WEIGHT_PRESETS[metal][Number(weightPreset.value)];
       if (!preset) throw new Error('The selected weight shortcut is unavailable.');
       form.elements.namedItem(`weightBasis-${index}`).value = 'fine';
-      form.elements.namedItem(`weightPerPiece-${index}`).value = String(preset[1]);
+      const presetWeight = form.elements.namedItem(`weightPerPiece-${index}`);
+      presetWeight.value = String(preset[1]);
+      delete presetWeight.dataset.pcRawWeight;
       form.elements.namedItem(`weightUnit-${index}`).value = preset[2];
       section.querySelector(`[data-pc-weight-label="${index}"]`).textContent = 'Fine weight per item';
       section.querySelector(`[data-pc-weight-help="${index}"]`).textContent = 'This is the fine-metal content per item; fineness is retained as descriptive data only.';
@@ -1572,6 +1615,8 @@
     }
   });
   modalContent.addEventListener('input', (event) => {
+    const editedNumber = event.target.closest('[data-pc-raw-number]');
+    if (editedNumber) delete editedNumber.dataset.pcRawNumber;
     const input = event.target.closest('[data-pc-money]');
     if (input) {
       delete input.dataset.pcRawValue;
@@ -1583,6 +1628,8 @@
     if (classification) refreshVariantOptions(classification.closest('.pc-record-item'));
     const weight = event.target.closest('.pc-custom-form [data-pc-weight-input]');
     if (weight) weight.closest('.pc-record-item').querySelector('[data-pc-weight-preset]').value = '';
+    const editedWeight = event.target.closest('[data-pc-weight-input]');
+    if (editedWeight) delete editedWeight.dataset.pcRawWeight;
     const section = event.target.closest('.pc-record-item');
     if (section) updateRetailPreview(section);
   });

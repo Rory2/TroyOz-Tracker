@@ -63,6 +63,19 @@
 
     function findItem(k) { return catalogIndex.get(k) || null }
 
+    window.getCollectionItemShapes = function (entry) {
+        const found = entry.catalogItemId ? findItem(entry.catalogItemId) : null;
+        return CatalogState.collectionItemShapes(entry, found && found.it[0]);
+    };
+
+    window.renderCollectionShapes = shapes => shapes.map(shape => shape === 'bar' ? ICB : ICR).join('');
+    window.getCollectionItemIcons = function (entry) {
+        const found = entry.catalogItemId ? findItem(entry.catalogItemId) : null,
+            cc = found && found.it[7];
+        return (cc ? `<span class="flg${cc==='SF'?' dbl':''}">${FL[cc]}</span>` : GLB) +
+            window.renderCollectionShapes(window.getCollectionItemShapes(entry));
+    };
+
     function flsEl(el) { el.classList.add('fls');
         setTimeout(() => el.classList.remove('fls'), 360) }
     /*==CHROME & CONTROLS==*/
