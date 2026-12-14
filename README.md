@@ -48,7 +48,7 @@ Then visit `http://localhost:8080` in your browser.
 Run the dependency-free valuation and backup-schema tests with:
 
 ```bash
-node --test tests/collection-core.test.js tests/catalog-state.test.js
+node --test tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
 ```
 
 ---
@@ -79,6 +79,14 @@ Catalog prices are broad, spot-linked shopping guides, not grade-specific apprai
 Category totals group Buffalo nickels and non-gold Trump dollars with zero recorded precious metal under **Other**, beneath Gold; Other is hidden when empty. Their precious-metal melt is $0; cost and recorded market values remain in combined totals, but Other is excluded from silver/gold ratios. Gold Buffalo coins and the Trump gold proof remain under Gold. The category header's Mkt label compares the combined retail midpoint with total cost, and stays neutral when any holding lacks a retail value. Item details summarize gross weight per piece (or recorded fine weight if gross is unavailable), melt, cost and retail; total weights and notes appear below. Weight is shown in grams and troy ounces, with the item's identified unit first in the summary; if no unit can be identified, troy ounces are shown first. Displayed weights and premium percentages are rounded without changing stored values or calculations unless edited. Browse entries in newest-first collection order with a horizontal swipe or the Previous / Next buttons; X returns to the collection overview.
 
 Use **Export** for a versioned JSON backup. Imports are validated before writing and offer an explicit merge (new IDs only) or replace choice. Earlier backups remain valid; when Type is blank, the entry name groups it under its category, and recorded variants appear beneath it. The collection disclaimer appears at the bottom of the overview.
+
+### Optional device lock
+
+Export a backup first, then choose **Enable device lock** in the collection and follow the device's passkey prompt. A supported browser and HTTPS are required; verification may use biometrics or the device PIN, depending on the device. Setup is separate for each browser or installed app storage. Reload any other open tabs after changing this setting; they retain their previous lock state until reloaded. To turn it off, open the collection and choose **Disable device lock**, then verify again.
+
+Once enabled, opening the collection or recording a basket requires verification. Access lasts five minutes; returning focus before it expires starts a fresh five minutes. After expiry, verify again. An unsaved form is kept while the app remains open, but not after a reload or closure.
+
+This is a privacy screen, **not encryption or protection against someone with access to the browser's stored data**. Keep an exported backup somewhere safe and retain access to your passkey or its provider's recovery options. There is no in-app passkey recovery; clearing site data can also delete the collection.
 
 On opening the collection, the old category “World Sovereign & Junk Silver” is renamed to “World Sovereign” in saved holdings. Older backups are normalized on import. If another app tab blocks the upgrade, close the other tab and retry.
 

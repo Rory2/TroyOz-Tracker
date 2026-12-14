@@ -1,6 +1,8 @@
 (function (root) {
   const core = root.CollectionCore;
   const store = root.CollectionStore;
+  const lock = root.CollectionLock;
+  const LOCK_DURATION = 5 * 60 * 1000;
   const formLabels = {
     loose: 'Loose',
     'cardboard-flip': 'Cardboard flip',
@@ -69,6 +71,19 @@
   let worker = null;
   let detailTransition = null;
   let requestId = 0;
+  let lockEnabled = false;
+  let lockStateError = null;
+  let unlockedUntil = 0;
+  let lockTimer = null;
+  let savedView = null;
+  let deferredView = null;
+  let pendingOpen = null;
+  let authenticating = false;
+  try {
+    lockEnabled = !!lock.saved();
+  } catch (error) {
+    lockStateError = error;
+  }
   const pendingRequests = new Map();
 
   function escapeHtml(value) {
@@ -207,6 +222,11 @@
   }
 
   function show(title, badge, html) {
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      deferredView = { title, badge, html };
+      lockCollection();
+      return;
+    }
     if (detailTransition) {
       detailTransition.cancel();
       detailTransition = null;
@@ -237,6 +257,90 @@
 
   function errorHtml(error) {
     return `<div class="pc-error" role="alert">${escapeHtml(error && error.message ? error.message : error)}</div>`;
+  }
+
+  function lockScreen(message) {
+    root.shwM('Personal Collection', 'Locked', `<div class="pc-lock"><p class="pc-note">Unlock with your device passkey to view your collection.</p>
+      ${message ? errorHtml(message) : ''}
+      <div class="pc-actions"><button type="button" data-pc-action="unlock">Unlock collection</button></div></div>`);
+    document.getElementById('lpm').classList.add('pc-chrome');
+    document.documentElement.classList.add('pc-open');
+  }
+
+  function lockCollection() {
+    clearTimeout(lockTimer);
+    lockTimer = null;
+    unlockedUntil = 0;
+    const modal = document.getElementById('lpm');
+    if (modal.classList.contains('op') && modal.classList.contains('pc-chrome') && !modalContent.querySelector('.pc-lock')) {
+      const content = document.createDocumentFragment();
+      while (modalContent.firstChild) content.appendChild(modalContent.firstChild);
+      savedView = {
+        content,
+        title: document.getElementById('mtt').innerHTML,
+        badge: document.getElementById('mbdg').innerText,
+        actions: document.getElementById('mhactions').innerHTML,
+        scrollTop: modal.querySelector('.mcrd').scrollTop,
+        collection: modal.querySelector('.mcrd').classList.contains('pc-modal')
+      };
+      lockScreen();
+    }
+  }
+
+  function startLockSession() {
+    clearTimeout(lockTimer);
+    unlockedUntil = Date.now() + LOCK_DURATION;
+    lockTimer = setTimeout(lockCollection, LOCK_DURATION);
+  }
+
+  function requireCollectionUnlock(action) {
+    if (lockStateError) {
+      root.shwM('Personal Collection', 'Passkey error', `${errorHtml(lockStateError)}<p class="pc-note">The collection has not been changed.</p>`);
+      return true;
+    }
+    if (!lockEnabled || Date.now() < unlockedUntil) return false;
+    pendingOpen = action;
+    lockScreen();
+    unlockCollection().catch((error) => lockScreen(error));
+    return true;
+  }
+
+  async function unlockCollection() {
+    if (authenticating) return;
+    authenticating = true;
+    try {
+      await lock.verify();
+    } catch (error) {
+      lockScreen(error);
+      return;
+    } finally {
+      authenticating = false;
+    }
+    startLockSession();
+    if (deferredView) {
+      const view = deferredView;
+      deferredView = null;
+      savedView = null;
+      show(view.title, view.badge, view.html);
+      syncCategoryOrder();
+    } else if (savedView) {
+      const view = savedView;
+      savedView = null;
+      root.shwM(view.title, view.badge, '');
+      modalContent.appendChild(view.content);
+      document.getElementById('mhactions').innerHTML = view.actions;
+      const modal = document.getElementById('lpm');
+      modal.classList.add('pc-chrome');
+      document.documentElement.classList.add('pc-open');
+      modal.querySelector('.mcrd').classList.toggle('pc-modal', view.collection);
+      modal.querySelector('.mcrd').scrollTop = view.scrollTop;
+    } else if (pendingOpen === 'record') {
+      pendingOpen = null;
+      await root.openPurchaseRecording();
+    } else {
+      pendingOpen = null;
+      await openPersonalCollection();
+    }
   }
 
   async function loadCollection() {
@@ -438,7 +542,9 @@
       <div class="pc-actions"><button type="button" data-pc-action="add-custom">Add custom item</button></div>
       <input class="pc-file" type="file" accept="application/json,.json" data-pc-import>
       <p class="pc-note">Retail prices can vary widely. Market estimates use spot-based multipliers informed by observed premiums. They are not appraisals or resale guarantees; some are below melt. Choose the correct category, type, variant, weight and condition; gold assay bars require Original packaging. Manual values override estimates; totals exclude unvalued items. Ratios exclude Other; retail uses range midpoints. Melt is precious-metal value at the last available spot. Checked basket lines are removed after they are saved.</p>
-      <div class="pc-backup-actions"><button type="button" data-pc-action="select-import">Import</button><button type="button" data-pc-action="export">Export</button></div>`);
+      <div class="pc-backup-actions"><button type="button" data-pc-action="select-import">Import</button><button type="button" data-pc-action="export">Export</button></div>
+      <div class="pc-actions"><button type="button" data-pc-action="${lockEnabled ? 'disable-lock' : 'enable-lock'}">${lockEnabled ? 'Disable device lock' : 'Enable device lock'}</button></div>
+      <p class="pc-note">Device lock uses a passkey and does not encrypt the collection. Export a backup before enabling it.</p><div data-pc-lock-status role="status"></div>`);
     syncCategoryOrder();
   }
 
@@ -531,6 +637,7 @@
   }
 
   async function openPersonalCollection() {
+    if (requireCollectionUnlock('collection')) return;
     collectionFilter = null;
     categoryExpanded = false;
     ratioBasis = 'melt';
@@ -1273,6 +1380,39 @@
   }
 
   async function onClick(event) {
+    const lockAction = event.target.closest('[data-pc-action]');
+    const actionName = lockAction && lockAction.dataset.pcAction;
+    if (actionName === 'unlock') return unlockCollection();
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      lockCollection();
+      return;
+    }
+    if (actionName === 'enable-lock' || actionName === 'disable-lock') {
+      if (authenticating) return;
+      const status = document.querySelector('[data-pc-lock-status]');
+      authenticating = true;
+      try {
+        if (actionName === 'enable-lock') {
+          await lock.register();
+          lockEnabled = true;
+          startLockSession();
+        } else {
+          await lock.verify();
+          lock.disable();
+          lockEnabled = false;
+          clearTimeout(lockTimer);
+          unlockedUntil = 0;
+        }
+      } catch (error) {
+        if (lockEnabled && Date.now() >= unlockedUntil) lockScreen(error);
+        else status.innerHTML = errorHtml(error);
+        return;
+      } finally {
+        authenticating = false;
+      }
+      await renderOverview();
+      return;
+    }
     const ratioTrigger = event.target.closest('[data-pc-ratio-trigger]');
     if (ratioTrigger) {
       if (ratioHoldFired) {
@@ -1543,10 +1683,21 @@
     const form = event.target.closest('[data-pc-form]');
     if (!form) return;
     event.preventDefault();
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      lockCollection();
+      return;
+    }
     saveRecord(form);
   }
 
   const modalContent = document.getElementById('mlst');
+  function resumeLockSession() {
+    if (document.hidden || !lockEnabled || !unlockedUntil) return;
+    if (Date.now() >= unlockedUntil) lockCollection();
+    else startLockSession();
+  }
+  document.addEventListener('visibilitychange', resumeLockSession);
+  root.addEventListener('focus', resumeLockSession);
   document.querySelector('#lpm .mcls').addEventListener('click', (event) => {
     if (!document.getElementById('lpm').classList.contains('pc-chrome') || !modalContent.querySelector('[data-pc-detail]')) return;
     event.stopImmediatePropagation();
@@ -1684,6 +1835,7 @@
 
   root.openPersonalCollection = openPersonalCollection;
   root.openPurchaseRecording = async function () {
+    if (requireCollectionUnlock('record')) return;
     try {
       await loadCollection();
       pendingBasket = root.getBasketCollectionItems();
