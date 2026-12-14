@@ -2,6 +2,8 @@
     const $ = id => document.getElementById(id),
         { FL } = BB.ch1,
         { cat } = BB.ch2,
+        catalogIndex = CatalogState.indexCatalog(cat),
+        sectionIds = Object.fromEntries(Object.entries(cat).map(([metal, sections]) => [metal, sections.map(section => section.flatMap(group => group.i.map(item => item.catalogId)))])),
         { notes } = BB.ch3,
         SK = 'bb_v43_state',
         GLB = '<svg class="glb" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="8" cy="8" r="6.2"/><ellipse cx="8" cy="8" rx="2.9" ry="6.2"/><path d="M2 8h12M3.2 4.8h9.6M3.2 11.2h9.6"/></svg>',
@@ -15,6 +17,7 @@
         cbOn = 0,
         cbPct = 1.5,
         openA = {},
+        openWorldCountries = new Set(),
         lotM = {},
         qtyM = {},
         bsk = {},
@@ -24,7 +27,8 @@
         tgt = { silver: 41.54, gold: 3580.76 },
         custT = { silver: 0, gold: 0 },
         lpT = null,
-        lpF = 0;
+        lpF = 0,
+        stateBlocked = false;
     const f2 = window.CollectionCore.formatCurrency;
     /*==STORE==*/
     function rSt() { let raw = null; try { raw = localStorage.getItem(SK) } catch (e) {} if (!raw) try { raw = sessionStorage.getItem(SK) } catch (e) {}
@@ -32,24 +36,32 @@
 
     function wSt(s) { let stored = false; try { localStorage.setItem(SK, s); stored = true } catch (e) {} try { sessionStorage.setItem(SK, s); stored = true } catch (e) {} try { window.name = SK + ':' + s; stored = true } catch (e) {} return stored }
 
-    function svSt() { return wSt(JSON.stringify({ curM, curS, selI, spl, cmb, cbOn, cbPct, lotM, qtyM, bsk, tgt, custT, spot, shp: $('shp').value })) }
+    function svSt() { if (stateBlocked) return false;
+        return wSt(JSON.stringify({ stateVersion: CatalogState.VERSION, curM, curS, selectedId: lKey(selI), spl, cmb, cbOn, cbPct, lotM, qtyM, bsk, tgt, custT, spot, shp: $('shp').value })) }
 
-    function ldSt() { let r = rSt(); if (!r) return; try { let d = JSON.parse(r); if (!d) return; if (d.spot) { spot = d.spot;
+    function ldSt() { let r = rSt(); if (!r) return; try {
+            const migrated = CatalogState.migrate(JSON.parse(r), BB.ch2.legacyIds, catalogIndex);
+            const d = migrated.state;
+            stateBlocked = false;
+            if (d.spot) { spot = d.spot;
                 pSpot = { ...spot };
-                pGsr = spot.gold / spot.silver } if (d.tgt) tgt = d.tgt; if (d.custT) custT = d.custT; if (d.lotM) lotM = d.lotM; if (d.qtyM) qtyM = d.qtyM; if (d.bsk) bsk = d.bsk; if (typeof d.spl === 'number') spl = d.spl; if (typeof d.cmb === 'number') cmb = d.cmb; if (typeof d.cbOn === 'number') cbOn = d.cbOn; if (typeof d.cbPct === 'number') cbPct = d.cbPct; if (d.curM === 'gold' || d.curM === 'silver') curM = d.curM; if (d.curS === 0 || d.curS === 1) curS = d.curS; if (typeof d.selI === 'number') selI = d.selI; if (d.shp != null) $('shp').value = d.shp } catch (e) {} }
+                pGsr = spot.gold / spot.silver } if (d.tgt) tgt = d.tgt; if (d.custT) custT = d.custT; lotM = d.lotM; qtyM = d.qtyM; bsk = d.bsk; if (typeof d.spl === 'number') spl = d.spl; if (typeof d.cmb === 'number') cmb = d.cmb; if (typeof d.cbOn === 'number') cbOn = d.cbOn; if (typeof d.cbPct === 'number') cbPct = d.cbPct; curM = d.curM; curS = d.curS; selI = catalogIndex.get(d.selectedId).i; if (d.shp != null) $('shp').value = d.shp;
+            if (migrated.migrated && !svSt()) throw new Error('Could not save the migrated app state.');
+        } catch (e) {
+            stateBlocked = true;
+            console.error('Could not load or migrate saved app state:', e);
+            alert('Your saved basket could not be loaded or migrated. It has not been overwritten; app changes will not be saved. See the console for details.');
+        } }
     /*==HELPERS==*/
     const rIcon = (cc, nm) => (cc ? `<span class="flg${cc==='SF'?' dbl':''}">${FL[cc]}</span>` : GLB) + (/Bar \/ Round/.test(nm) ? `${ICB}${ICR}` : (/Bar/.test(nm) ? ICB : ICR)),
-        lKey = (i, m = curM, s = curS) => `${m}-${s}-${i}`,
+        lKey = (i, m = curM, s = curS) => sectionIds[m][s][i],
         getLot = (i, k = lKey(i)) => lotM[k] || 1,
         getQty = (i, k = lKey(i)) => qtyM[k] || 1,
         effShp = () => cmb ? 0 : (parseFloat($('shp').value) || 0),
         cbMult = () => cbOn ? (1 - cbPct / 100) : 1,
         fUsd = f2;
 
-    function findItem(k) { let [m, s, idx] = k.split('-'), i = parseInt(idx, 10), fi = 0; for (let grp of cat[m][+s])
-            for (let it of grp.i) { if (fi === i) return { m, s: +s, i, it, group: grp.g };
-                fi++ }
-        return null }
+    function findItem(k) { return catalogIndex.get(k) || null }
 
     function flsEl(el) { el.classList.add('fls');
         setTimeout(() => el.classList.remove('fls'), 360) }
@@ -117,6 +129,13 @@
     function togAcc(e, i) { e.stopPropagation();
         openA[i] = !openA[i];
         render() }
+
+    function togWorldCountry(key) {
+        if (openWorldCountries.has(key)) openWorldCountries.delete(key);
+        else openWorldCountries.add(key);
+        render();
+        $(`world-country-${key}`).focus({ preventScroll: true });
+    }
 
     function setMult(e, i, q) { e.stopPropagation(); let k = lKey(i);
         lotM[k] = q;
@@ -217,10 +236,7 @@
             auRows = [];
         for (const k of ks) {
             const f = findItem(k);
-            if (!f) {
-                delete bsk[k];
-                continue;
-            }
+            if (!f) throw new Error(`Unknown basket item: ${k}`);
             const tp = getLot(f.i, k) * getQty(f.i, k),
                 oz = f.it[3] * tp,
                 tv = f.m === curM ? (parseFloat($('tgt').value) || 0) : tgt[f.m],
@@ -249,7 +265,7 @@
     window.getBasketCollectionItems = function () {
         return Object.keys(bsk).map((key) => {
             const found = findItem(key);
-            if (!found) return null;
+            if (!found) throw new Error(`Unknown basket item: ${key}`);
             const lot = getLot(found.i, key),
                 quantity = getQty(found.i, key),
                 option = Array.isArray(found.it[5]) ? found.it[5].find((item) => item[0] === lot) : null,
@@ -268,6 +284,8 @@
                 name: found.it[0],
                 metal: found.m,
                 category: found.group,
+                type: found.it.worldType || found.it[0],
+                variant: found.it.worldVariant || '',
                 basketKey: key,
                 fineOztPerPiece: found.it[3],
                 fineness,
@@ -277,7 +295,7 @@
                 unitsPerPackage: isPackaged ? lot : 1,
                 collectionUnitLabel: isPackaged ? form : 'loose'
             };
-        }).filter(Boolean);
+        });
     };
 
     window.removeBasketCollectionItems = function (keys) {
@@ -389,7 +407,7 @@
         if (b.agOz > 0) valuesHtml += `<div class="crow"><span>Pure Silver (Ag):</span><b class="ag-v">${b.agOz.toFixed(4)} ozt · ${f2(b.agMelt)}</b></div>`;
         if (b.auOz > 0) valuesHtml += `<div class="crow"><span>Pure Gold (Au):</span><b class="au-v">${b.auOz.toFixed(4)} ozt · ${f2(b.auMelt)}</b></div>`;
         const barHtml = totMelt > 0 ? `<div class="vbar" title="Melt Ratio: Ag ${agPct.toFixed(2)}% / Au ${auPct.toFixed(2)}%"><div class="vbar-ag" style="width:${agPct.toFixed(2)}%"></div><div class="vbar-au" style="width:${auPct.toFixed(2)}%"></div></div>` : '';
-        shwM(`Basket · ${b.n} Item${b.n > 1 ? 's' : ''}`, 'Tap Jump · Swipe ±', `${rowsHtml}<div class="cboxm">${valuesHtml}${barHtml}<div class="crow"><span>Combined Melt Value:</span><b>${f2(totMelt)}</b></div><div class="crow"><span>Shipping / Cash Back:</span><b>${cmb ? 'Combined ($0.00)' : f2(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}</b></div><div class="crow"><span>Net Combined Max Bid:</span><b class="pos">${f2(b.netBid)}</b></div><div class="bact"><button type="button" class="clr" onclick="clrBsk()">Clear</button><button type="button" onclick="cpyBsk(this)">Copy Summary</button><button type="button" onclick="openPurchaseRecording()">Record as Owned</button><button type="button" onclick="clsM()">Done</button></div></div>`);
+        shwM(`Basket · ${b.n} Item${b.n > 1 ? 's' : ''}`, 'Tap Jump · Swipe ±', `${rowsHtml}<div class="cboxm">${valuesHtml}${barHtml}<div class="crow"><span>Combined Melt Value:</span><b>${f2(totMelt)}</b></div><div class="crow"><span>Shipping / Cash Back:</span><b>${cmb ? 'Combined ($0.00)' : f2(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}</b></div><div class="crow"><span>Net Combined Max Bid:</span><b class="pos">${f2(b.netBid)}</b></div><div class="bact"><button type="button" class="clr" onclick="clrBsk()">Clear</button><button type="button" onclick="cpyBsk(this)">Copy Summary</button><button type="button" class="record-owned" onclick="openPurchaseRecording()">Record as Owned</button><button type="button" onclick="clsM()">Done</button></div></div>`);
         $('lpm').classList.add('bsk-m');
     }
 
@@ -468,6 +486,7 @@
         bEl = null }
     /*==MODALS==*/
     function shwM(ttl, bdg, html) { $('lpm').classList.remove('bsk-m', 'pc-chrome');
+        document.documentElement.classList.remove('pc-open');
         window.getSelection()?.removeAllRanges();
         $('mtt').innerHTML = ttl;
         $('mbdg').innerText = bdg;
@@ -477,7 +496,8 @@
         $('lpm').classList.add('op') }
 
     function clsM(e) { if (e && e.target !== $('lpm')) return;
-        $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome') }
+        $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome');
+        document.documentElement.classList.remove('pc-open') }
 
     function opnChart(metal) {
         const isAu = metal === 'gold',
@@ -576,9 +596,9 @@
         $('c3h').innerText = sm ? 'Melt / Bid / Mkt' : 'Max / Mkt';
         let fi = 0;
         $('lst').innerHTML = cat[curM][curS].map((grp, gi) => {
-            const rows = grp.i.map((it, ii) => {
-                const i = fi++,
-                    k = lKey(i),
+            const groupItems = grp.i.map((it, ii) => ({ it, ii, i: fi++ }));
+            const renderItem = ({ it, ii, i }) => {
+                const k = lKey(i),
                     isS = i === selI,
                     inB = !!bsk[k],
                     lot = getLot(i, k),
@@ -588,6 +608,7 @@
                     isO = hm && !!openA[i],
                     [vr, fn] = it[1].split('|'),
                     vHtml = vr.replace(/\([^)]*\)/g, '<span class="nw">$&</span>'),
+                    worldMint = it.worldType ? it.worldType.split(' · ').slice(1, -1).join(' · ') : '',
                     rail = `<td class="rail${hm ? ' hm' : ''}" onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()"${hm ? ` onclick="togAcc(event,${i})"` : ''}><div class="rbox">${rIcon(it[7], it[0])}</div></td>`,
                     bdg = (lot > 1 ? `<span class="qbdg">${lot}pc</span>` : '') + (q > 1 ? `<span class="qbdg">${q}x</span>` : ''),
                     drw = isO ? `<tr class="adraw"><td colspan="4"><div class="dbox">${it[5].map(m => `<button type="button" class="mchip ${lot === m[0] ? 'am' : ''}" onclick="setMult(event,${i},${m[0]})">${m[1]} <span class="csub">(${(it[3] * m[0]).toFixed(4)} ozt)</span></button>`).join('')}</div></td></tr>` : '',
@@ -599,16 +620,24 @@
                     const fv = (typeof it[2] === 'number' ? it[2] : 1) * tp;
                     meltStr = f2(0);
                     bidStr = f2(Math.max(0, (fv - shp) * cb));
-                    mktStr = Array.isArray(it[4]) ? `${f2(it[4][0] * tp)} – ${f2(it[4][1] * tp)}` : 'Mkt unavailable';
+                    mktStr = Array.isArray(it[4]) ? `${CollectionCore.formatRetailEstimate(it[4][0] * tp)} – ${CollectionCore.formatRetailEstimate(it[4][1] * tp)}` : 'Unavail.';
                 } else {
                     meltStr = f2(oz * spot[curM]);
                     bidStr = f2(((oz * tv) - shp) * cb);
-                    const base = oz * spot[curM];
-                    mktStr = `${f2(base * (1 + it[4][0]))} – ${f2(base * (1 + it[4][1]))}`;
+                    const range = CollectionCore.catalogRetailRange(it, spot[curM], tp);
+                    mktStr = CollectionCore.formatCatalogRetailRange(range);
                 }
-                return `<tr class="ritem${isS ? ' sel' : ''}${inB ? ' inb' : ''}${isO ? ' exp' : ''}" oncontextmenu="return false" ontouchstart="rowS(event,${gi},${ii})" ontouchmove="rowM(event)" ontouchend="rowE('${k}')" ontouchcancel="lpC()" onpointerdown="rowS(event,${gi},${ii})" onpointermove="rowM(event)" onpointerup="rowE('${k}')" onpointercancel="lpC()" onclick="selRow(event,${i})">${rail}<td class="cn"><b>${it[0]}${bdg}</b><small>${vHtml}</small><i>${fn}</i></td><td class="cs"><small>${fmtTop(it[2], tp)}</small><b>${oz.toFixed(4)} ozt</b></td><td class="cb">${sm ? `<i>${meltStr}</i>` : ''}<b>${bidStr}</b><small>${mktStr}</small></td></tr>${drw}`;
-            }).join('');
-            return `<tr class="ghdr"><th colspan="4"><div>${grp.g}</div></th></tr>${rows}`;
+                return `<tr class="ritem${isS ? ' sel' : ''}${inB ? ' inb' : ''}${isO ? ' exp' : ''}" oncontextmenu="return false" ontouchstart="rowS(event,${gi},${ii})" ontouchmove="rowM(event)" ontouchend="rowE('${k}')" ontouchcancel="lpC()" onpointerdown="rowS(event,${gi},${ii})" onpointermove="rowM(event)" onpointerup="rowE('${k}')" onpointercancel="lpC()" onclick="selRow(event,${i})">${rail}<td class="cn"><b>${it.worldVariant || it[0]}${bdg}</b>${it.worldVariant ? (worldMint ? `<small>${worldMint}</small>` : '') : `<small>${vHtml}</small>`}<i>${fn}</i></td><td class="cs"><small>${fmtTop(it[2], tp)}</small><b>${oz.toFixed(4)} ozt</b></td><td class="cb">${sm ? `<i>${meltStr}</i>` : ''}<b>${bidStr}</b><small>${mktStr}</small></td></tr>${drw}`;
+            };
+            const rows = (curM === 'silver' && grp.g === 'World Sovereign & Junk Silver') ||
+                (curM === 'gold' && ['World Bullion Coins', 'World Fractional & Historical Gold'].includes(grp.g))
+                ? CatalogState.groupWorldCountries(grp.i).map((country) => {
+                    const key = `${curM}-${gi}-${country.code}`,
+                        expanded = openWorldCountries.has(key);
+                    return `<tr class="ghdr world-country"><th colspan="4"><button type="button" id="world-country-${key}" aria-expanded="${expanded}" onclick="togWorldCountry('${key}')"><span class="flg${country.code === 'SF' ? ' dbl' : ''}" aria-hidden="true">${FL[country.code]}</span><span>${country.name}</span><span class="world-caret" aria-hidden="true">${expanded ? '⌄' : '›'}</span></button></th></tr>${expanded ? country.items.map(({ index }) => renderItem(groupItems[index])).join('') : ''}`;
+                }).join('')
+                : groupItems.map(renderItem).join('');
+            return `<tr class="ghdr"><th colspan="4"><div>${CollectionCore.displayCategory(grp.g, curM)}</div></th></tr>${rows}`;
         }).join('');
     }
     /*==SYNC & INIT==*/
@@ -631,7 +660,8 @@
                 uGsr(); if (!custT.silver) tgt.silver = spot.silver; if (!custT.gold) tgt.gold = spot.gold; if (!custT[curM]) $('tgt').value = tgt[curM].toFixed(2);
                 syncChrome();
                 render();
-                svSt() } else throw 0 } catch (e) {
+                svSt();
+                window.dispatchEvent(new Event('collection-spot-updated')) } else throw 0 } catch (e) {
             ['dag', 'dau'].forEach(id => { $(id).classList.remove('dn');
                 $(id).classList.add('off') }) } b.firstElementChild.innerText = 'Sync' }
     bindHold($('tw'), () => { rstAll();
