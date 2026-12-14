@@ -92,7 +92,7 @@ window.BB = (() => {
           ]
         },
         {
-          g: 'World Sovereign & Junk Silver',
+          g: 'World Sovereign',
           i: [
             W('metals-silver-1-ozt-kangaroo', 'Australia · Perth Mint · 1 ozt', 'Kangaroo', F4, 'o:1', 1, 'AK1', T25, 0, 'AU'),
             W('ag-au-koala-1', 'Australia · Perth Mint · 1 ozt', 'Koala', 'Fineness varies by year', 'o:1', 1, 'AKO', T20, [['PCGS Koala bullion guide', P + 'koala-bullion/5134/most-active']], 'AU'),

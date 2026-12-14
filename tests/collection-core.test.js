@@ -4,13 +4,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const CollectionCore = require('../collection-core.js');
 
-test('world silver category label round-trips without changing the saved category', () => {
+test('normalizes the legacy world silver category while preserving other categories', () => {
   const stored = 'World Sovereign & Junk Silver';
   assert.equal(CollectionCore.displayCategory(stored, 'silver'), 'World Sovereign');
-  assert.equal(CollectionCore.canonicalCategory('World Sovereign', 'silver'), stored);
+  assert.equal(CollectionCore.canonicalCategory(stored, 'silver'), 'World Sovereign');
+  assert.equal(CollectionCore.canonicalCategory('World Sovereign', 'silver'), 'World Sovereign');
   assert.equal(CollectionCore.canonicalCategory('World Sovereign', 'gold'), 'World Sovereign');
-  assert.equal(CollectionCore.canonicalCategory('World Sovereign', 'silver', stored), stored);
-  assert.equal(CollectionCore.canonicalCategory('World Sovereign', 'silver', 'World Sovereign'), 'World Sovereign');
+  assert.equal(CollectionCore.canonicalCategory(stored, 'gold'), 'World Sovereign');
 });
 
 const entry = (overrides = {}) => ({
@@ -51,6 +51,22 @@ const silver3540Entry = (type, variant, condition, overrides = {}) => entry({
   quantity: 1,
   unitsPerPackage: 1,
   ...overrides
+});
+
+test('merges legacy and current world silver holdings without losing values or backup details', () => {
+  const old = entry({ id: 'legacy', category: 'World Sovereign & Junk Silver', type: 'United Kingdom · Royal Mint · 1 ozt', variant: 'Britannia', condition: 'Uncirculated / BU', year: 2020, form: 'loose', quantity: 1, unitsPerPackage: 1, sealed: false, packageCondition: 'unknown', fineOztPerPiece: 1, collectorValuePerUnit: null });
+  const current = { ...old, id: 'current', category: 'World Sovereign' };
+  const result = CollectionCore.calculateHoldings([old, current], { silver: 30, gold: 2000 });
+  assert.equal(result.breakdown.silver.length, 1);
+  assert.equal(result.breakdown.silver[0].label, 'World Sovereign');
+  assert.equal(result.breakdown.silver[0].pieces, 2);
+  assert.equal(result.rows[0].retailValue, result.rows[1].retailValue);
+  assert.notEqual(result.rows[0].retailValue, null);
+  assert.equal(CollectionCore.matchesCollectionFilter(old, { metal: 'silver', category: 'World Sovereign' }), true);
+  assert.equal(CollectionCore.matchesCollectionFilter(current, { metal: 'silver', category: 'World Sovereign & Junk Silver' }), true);
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [old], batches: [] });
+  assert.equal(backup.entries[0].category, 'World Sovereign');
+  assert.equal(backup.entries[0].id, old.id);
 });
 
 test('preserves holder forms, issuer and legacy toning in backups', () => {

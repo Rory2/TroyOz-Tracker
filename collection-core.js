@@ -9,12 +9,11 @@
   const PACKAGE_CONDITIONS = ['intact', 'opened', 'damaged', 'unknown'];
   const ITEM_CONDITIONS = ['Unknown', 'Uncirculated / BU', 'Proof', 'About Uncirculated', 'Extremely Fine', 'Very Fine', 'Fine', 'Good', 'Circulated', 'Damaged', 'Other'];
   const TROY_OUNCE_GRAMS = 31.1034768;
-  const WORLD_SILVER_CATEGORY = 'World Sovereign & Junk Silver';
-  const displayCategory = (category, metal) => metal === 'silver' && category === WORLD_SILVER_CATEGORY ? 'World Sovereign' : category;
-  const canonicalCategory = (category, metal, originalCategory) => {
-    if (originalCategory && category === displayCategory(originalCategory, metal)) return originalCategory;
-    return metal === 'silver' && category === 'World Sovereign' ? WORLD_SILVER_CATEGORY : category;
-  };
+  const WORLD_SILVER_CATEGORY = 'World Sovereign';
+  const LEGACY_WORLD_SILVER_CATEGORY = 'World Sovereign & Junk Silver';
+  const canonicalCategory = (category) =>
+    category === LEGACY_WORLD_SILVER_CATEGORY ? WORLD_SILVER_CATEGORY : category;
+  const displayCategory = canonicalCategory;
   const RP = {
     J90: [0.03, 0.15],
     RZ90: [0.028, 0.085],
@@ -318,6 +317,7 @@
   };
 
   function catalogClassifications(catalog, metal, category, type) {
+    category = canonicalCategory(category, metal);
     const groups = (catalog[metal] || []).flat().filter((group) => group.g === category);
     if (!groups.length) return { types: [], variants: [] };
     const items = groups.flatMap((group) => group.i);
@@ -337,7 +337,7 @@
       variants = ['Round', 'Coin'];
     } else if (bullionFamily && /Bar/.test(type)) {
       variants = ['Poured', 'Struck'];
-    } else if (!worldVariants.length && ['U.S. Sovereign Bullion', 'World Sovereign & Junk Silver', 'World Bullion Coins'].includes(category) && type && type !== '80% Silver Dollar') {
+    } else if (!worldVariants.length && ['U.S. Sovereign Bullion', WORLD_SILVER_CATEGORY, 'World Bullion Coins'].includes(category) && type && type !== '80% Silver Dollar') {
       variants = ['Bullion', 'Proof', 'Uncirculated'];
     }
     return { types: Array.from(new Set(types)), variants: variants.slice() };
@@ -468,7 +468,7 @@
     if (!isObject(entry.grading) || typeof entry.grading.service !== 'string' || entry.grading.service.length > 160 || typeof entry.grading.grade !== 'string' || entry.grading.grade.length > 80 || typeof entry.grading.labelId !== 'string' || entry.grading.labelId.length > 160) {
       throw new TypeError('Grading details are invalid.');
     }
-    return { ...entry, type: entry.type ? entry.type.trim() : '', variant: entry.variant ? entry.variant.trim() : '' };
+    return { ...entry, category: canonicalCategory(entry.category, entry.metal), type: entry.type ? entry.type.trim() : '', variant: entry.variant ? entry.variant.trim() : '' };
   }
 
   function splitLooseEntry(entry, details, makeId) {
@@ -554,7 +554,7 @@
   }
 
   function worldSilverProfile(entry) {
-    if (entry.metal !== 'silver' || entry.category !== 'World Sovereign & Junk Silver') return null;
+    if (entry.metal !== 'silver' || entry.category !== WORLD_SILVER_CATEGORY) return null;
     const variants = RW.get(entry.type || entry.name);
     const code = variants && variants.get(entry.variant);
     if (code) return code;
@@ -979,11 +979,11 @@
     if (!isObject(entry)) throw new TypeError('Collection entry must be an object.');
     if (!isObject(filter)) throw new TypeError('Collection filter must be an object.');
     if (collectionGroup(entry) !== filter.metal) return false;
-    const category = typeof entry.category === 'string' ? entry.category.trim() || 'Uncategorized' : 'Uncategorized';
+    const category = typeof entry.category === 'string' ? canonicalCategory(entry.category.trim(), entry.metal) || 'Uncategorized' : 'Uncategorized';
     const name = typeof entry.name === 'string' ? entry.name.trim() : '';
     const type = typeof entry.type === 'string' ? entry.type.trim() || name || 'Unnamed holding' : name || 'Unnamed holding';
     const variant = typeof entry.variant === 'string' ? entry.variant.trim() : '';
-    if (filter.category != null && category !== filter.category) return false;
+    if (filter.category != null && category !== canonicalCategory(filter.category, entry.metal)) return false;
     if (filter.type != null && type !== filter.type) return false;
     if (filter.hasVariant && variant !== (filter.variant || '')) return false;
     return true;

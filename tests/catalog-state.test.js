@@ -26,7 +26,7 @@ test('chooses collection shapes from the most specific available classification'
 
 test('groups world silver by country and nominal weight without changing original indices', () => {
   const { cat } = catalog();
-  const items = cat.silver[0].find((group) => group.g === 'World Sovereign & Junk Silver').i;
+  const items = cat.silver[0].find((group) => group.g === 'World Sovereign').i;
   const originalIds = items.map((item) => item.catalogId);
   const countries = CatalogState.groupWorldCountries(items);
   const mexico = countries.find((country) => country.code === 'MX');

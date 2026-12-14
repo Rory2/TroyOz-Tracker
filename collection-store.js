@@ -1,6 +1,6 @@
 (function (root) {
   const DB_NAME = 'precious-metals-collection';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let dbPromise;
 
   function requestResult(request) {
@@ -25,7 +25,8 @@
     if (!root.indexedDB) return Promise.reject(new Error('IndexedDB is unavailable in this browser.'));
     dbPromise = new Promise((resolve, reject) => {
       const request = root.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
+      let blocked = false;
+      request.onupgradeneeded = (event) => {
         const db = request.result;
         if (!db.objectStoreNames.contains('entries')) {
           const entries = db.createObjectStore('entries', { keyPath: 'id' });
@@ -34,9 +35,24 @@
           entries.createIndex('catalogItemId', 'catalogItemId', { unique: false });
         }
         if (!db.objectStoreNames.contains('batches')) db.createObjectStore('batches', { keyPath: 'id' });
+        if (event.oldVersion > 0 && event.oldVersion < 2) {
+          const cursorRequest = request.transaction.objectStore('entries').openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const entry = cursor.value;
+            const category = root.CollectionCore.canonicalCategory(entry.category, entry.metal);
+            if (category !== entry.category) cursor.update({ ...entry, category });
+            cursor.continue();
+          };
+        }
       };
       request.onsuccess = () => {
         const db = request.result;
+        if (blocked) {
+          db.close();
+          return;
+        }
         db.onversionchange = () => {
           db.close();
           dbPromise = null;
@@ -48,6 +64,7 @@
         reject(request.error || new Error('Could not open the personal collection database.'));
       };
       request.onblocked = () => {
+        blocked = true;
         dbPromise = null;
         reject(new Error('The personal collection database is blocked by another open app tab. Close other app tabs and try again.'));
       };
@@ -66,7 +83,7 @@
   }
 
   async function saveBatch(entries, batch) {
-    entries.forEach((entry) => root.CollectionCore.validateEntry(entry));
+    entries = entries.map((entry) => root.CollectionCore.validateEntry(entry));
     if (!batch || typeof batch.id !== 'string' || !Array.isArray(batch.entryIds) ||
       entries.some((entry) => entry.batchId !== batch.id || !batch.entryIds.includes(entry.id))) {
       throw new TypeError('Collection batch does not match the entries being saved.');
@@ -81,7 +98,7 @@
   }
 
   async function saveEntry(entry) {
-    root.CollectionCore.validateEntry(entry);
+    entry = root.CollectionCore.validateEntry(entry);
     const db = await openDatabase();
     const transaction = db.transaction('entries', 'readwrite');
     const done = transactionResult(transaction);

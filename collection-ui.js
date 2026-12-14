@@ -260,6 +260,16 @@
       .join(' - ');
   }
 
+  function formQuantity(entry) {
+    const count = entry.quantity.toLocaleString('en-US');
+    if (entry.form === 'loose') return `${count} loose ${entry.quantity === 1 ? 'piece' : 'pieces'}`;
+    const names = formCountNames[entry.form];
+    const form = entry.quantity === 1 ? names[0] : names[1];
+    if (entry.unitsPerPackage === 1) return `${count} ${form}`;
+    const pieces = entry.unitsPerPackage.toLocaleString('en-US');
+    return `${count} ${form} of ${pieces} pieces${entry.quantity === 1 ? '' : ' each'}`;
+  }
+
   function entryCard(entry) {
     const row = valuationRows.get(entry.id);
     const cost = row ? row.cost : entry.purchaseCostPerUnit * entry.quantity;
@@ -896,7 +906,7 @@
       catalogItemId: inputValue(form, nameFor('catalogItemId')) || null,
       name: inputValue(form, nameFor('name')) || (preview ? 'Preview' : ''),
       metal,
-      category: core.canonicalCategory(inputValue(form, nameFor('category')), metal, existing && existing.metal === metal ? existing.category : null),
+      category: core.canonicalCategory(inputValue(form, nameFor('category')), metal),
       type: inputValue(form, nameFor('type')),
       variant: inputValue(form, nameFor('variant')),
       year,
@@ -1053,7 +1063,7 @@
       </div>
       <div class="pc-detail-section-title">Item details</div>
       <div class="pc-detail-grid">
-        ${detailRow('Form / quantity', `${formName(entry.form)} · ${entry.quantity} × ${entry.unitsPerPackage} pieces`, true)}
+        ${detailRow('Form / quantity', formQuantity(entry), true)}
         ${detailRow('Category', core.displayCategory(entry.category, entry.metal), true)}
         ${detailRow('Type', entry.type)}
         ${detailRow('Variant / series', entry.variant)}

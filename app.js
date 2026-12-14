@@ -644,7 +644,7 @@
                 }
                 return `<tr class="ritem${isS ? ' sel' : ''}${inB ? ' inb' : ''}${isO ? ' exp' : ''}" oncontextmenu="return false" ontouchstart="rowS(event,${gi},${ii})" ontouchmove="rowM(event)" ontouchend="rowE('${k}')" ontouchcancel="lpC()" onpointerdown="rowS(event,${gi},${ii})" onpointermove="rowM(event)" onpointerup="rowE('${k}')" onpointercancel="lpC()" onclick="selRow(event,${i})">${rail}<td class="cn"><b>${it.worldVariant || it[0]}${bdg}</b>${it.worldVariant ? (worldMint ? `<small>${worldMint}</small>` : '') : `<small>${vHtml}</small>`}<i>${fn}</i></td><td class="cs"><small>${fmtTop(it[2], tp)}</small><b>${oz.toFixed(4)} ozt</b></td><td class="cb">${sm ? `<i>${meltStr}</i>` : ''}<b>${bidStr}</b><small>${mktStr}</small></td></tr>${drw}`;
             };
-            const rows = (curM === 'silver' && grp.g === 'World Sovereign & Junk Silver') ||
+            const rows = (curM === 'silver' && grp.g === 'World Sovereign') ||
                 (curM === 'gold' && ['World Bullion Coins', 'World Fractional & Historical Gold'].includes(grp.g))
                 ? CatalogState.groupWorldCountries(grp.i).map((country) => {
                     const key = `${curM}-${gi}-${country.code}`,
