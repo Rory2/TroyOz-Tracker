@@ -43,7 +43,7 @@ python3 -m http.server 8080
 ```
 Then visit `http://localhost:8080` in your browser.
 
-The [user guide](./guide.html) is also linked at the bottom of the app. Its expandable sections include intent-based walkthroughs, worked examples, collection and backup details, troubleshooting, and a gesture map.
+The [user guide](./guide.html) is also linked at the bottom of the app. Its expandable sections include illustrated walkthroughs with example data, worked examples, collection and backup details, troubleshooting, and a gesture map.
 
 Budget Bid is the maximum item price before shipping that keeps the invoice's estimated cost after cash back within the target. Cash back applies to the item price plus shipping; it is received separately from the invoice. The entered shipping is charged once per basket line in per-item mode or once for the entire basket in combined mode. Catalog and Auction Calc values treat the item as a standalone line. Basket line amounts are before shipping; the combined budget deducts total shipping. Budgets round down to cents, and “No bid” means shipping alone exceeds the target after cash back. Taxes, other fees, and cash-back eligibility must be checked separately.
 
