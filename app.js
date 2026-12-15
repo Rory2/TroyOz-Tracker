@@ -42,6 +42,11 @@
     function ldSt() { let r = rSt(); if (!r) return; try {
             const migrated = CatalogState.migrate(JSON.parse(r), BB.ch2.legacyIds, catalogIndex);
             const d = migrated.state;
+            if ((d.cbPct != null && (!Number.isFinite(d.cbPct) || d.cbPct < 0 || d.cbPct >= 100)) ||
+                (d.shp != null && d.shp !== '' && (!Number.isFinite(Number(d.shp)) || Number(d.shp) < 0)) ||
+                (d.tgt && ['silver', 'gold'].some(m => !Number.isFinite(d.tgt[m]) || d.tgt[m] < 0))) {
+                throw new Error('Saved budget settings contain an invalid target, shipping amount, or cash-back rate.');
+            }
             stateBlocked = false;
             if (d.spot) { spot = d.spot;
                 pSpot = { ...spot };
@@ -50,15 +55,20 @@
         } catch (e) {
             stateBlocked = true;
             console.error('Could not load or migrate saved app state:', e);
-            alert('Your saved basket could not be loaded or migrated. It has not been overwritten; app changes will not be saved. See the console for details.');
+            alert('Your saved app settings or basket could not be loaded or migrated. They have not been overwritten; app changes will not be saved. See the console for details.');
         } }
     /*==HELPERS==*/
     const rIcon = (cc, nm) => (cc ? `<span class="flg${cc==='SF'?' dbl':''}">${FL[cc]}</span>` : GLB) + (/Bar \/ Round/.test(nm) ? `${ICB}${ICR}` : (/Bar/.test(nm) ? ICB : ICR)),
         lKey = (i, m = curM, s = curS) => sectionIds[m][s][i],
         getLot = (i, k = lKey(i)) => lotM[k] || 1,
         getQty = (i, k = lKey(i)) => qtyM[k] || 1,
-        effShp = () => cmb ? 0 : (parseFloat($('shp').value) || 0),
+        effShp = () => parseFloat($('shp').value) || 0,
         cbMult = () => cbOn ? (1 - cbPct / 100) : 1,
+        fExact = value => {
+            if (!Number.isFinite(value) || value < 0) throw new TypeError('Budget amount must be a non-negative finite number.');
+            return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+        bidText = value => value == null ? 'No bid' : fExact(value),
         fUsd = f2;
 
     function findItem(k) { return catalogIndex.get(k) || null }
@@ -94,7 +104,7 @@
         document.body.classList.toggle('cbon', !!cbOn);
         $('shplbl').classList.toggle('cmb', !!cmb);
         $('shptxt').innerText = cmb ? 'Shipping · Combined' : 'Shipping';
-        $('shp').classList.toggle('dim', !!cmb);
+        $('shp').classList.remove('dim');
         $('qty').value = getQty(selI);
         $('sag').innerText = f2(spot.silver);
         $('sau').innerText = f2(spot.gold);
@@ -162,6 +172,17 @@
         tgt[curM] = isNaN(v) ? 0 : v;
         custT[curM] = 1;
         svSt() }
+
+    function updateBudgetInput(input) {
+        if (input.value !== '' && (!Number.isFinite(input.valueAsNumber) || input.valueAsNumber < 0)) {
+            alert('Enter a non-negative amount for target and shipping.');
+            input.value = '0.00';
+        }
+        if (input.id === 'tgt') saveT();
+        syncChrome();
+        render();
+        svSt();
+    }
 
     function useSpot() { tgt[curM] = spot[curM];
         custT[curM] = 0;
@@ -269,9 +290,9 @@
             }
         }
         const n = agRows.length + auRows.length,
-            shp = effShp(),
+            shp = BudgetCore.shippingTotal(effShp(), !!cmb, n),
             cb = cbMult(),
-            netBid = Math.max(0, ((agBid + auBid) - shp) * cb);
+            netBid = BudgetCore.maxBid(agBid + auBid, shp, 1 - cb);
         return { n, agOz, auOz, agMelt, auMelt, agBid, auBid, agRows, auRows, shp, cb, netBid };
     }
 
@@ -348,7 +369,7 @@
         if (b.agOz > 0) pts.push(`<span class="oz-ag">${b.agOz.toFixed(4)} Ag</span>`);
         if (b.auOz > 0) pts.push(`<span class="oz-au">${b.auOz.toFixed(4)} Au</span>`);
         if (!pts.length) pts.push('<span class="oz-au">0.0000 Au</span>');
-        $('bbrt').innerHTML = `${pts.join(' <span class="bsep">/</span> ')} <span class="bsep">·</span> <span class="btot">${f2(b.netBid)}</span>`;
+        $('bbrt').innerHTML = `${pts.join(' <span class="bsep">/</span> ')} <span class="bsep">·</span> <span class="btot">${bidText(b.netBid)}</span>`;
     }
 
     function jmpBsk(k) {
@@ -367,23 +388,31 @@
         }, 40);
     }
 
-    function cpyBsk(btn) {
+    async function cpyBsk(btn) {
         const b = calcBsk();
         if (!b.n) return;
         const lines = ["Troy-O'z Tracker — Basket Summary"];
         [...b.agRows, ...b.auRows].forEach(e => {
             const tag = e.f.m === 'gold' ? 'Au' : 'Ag',
-                ib = Math.max(0, e.gross * b.cb);
-            lines.push(`• ${e.tp}x ${e.f.it[0]} (${e.oz.toFixed(4)} ozt ${tag}) — Max ${f2(ib)}`);
+                ib = BudgetCore.maxBid(e.gross, 0, 1 - b.cb);
+            lines.push(`• ${e.tp}x ${e.f.it[0]} (${e.oz.toFixed(4)} ozt ${tag}) — Budget before shipping ${bidText(ib)}`);
         });
         lines.push('--------------------------------');
         if (b.agOz > 0) lines.push(`Pure Silver (Ag): ${b.agOz.toFixed(4)} ozt (${f2(b.agMelt)})`);
         if (b.auOz > 0) lines.push(`Pure Gold (Au):   ${b.auOz.toFixed(4)} ozt (${f2(b.auMelt)})`);
         lines.push(`Combined Melt:    ${f2(b.agMelt + b.auMelt)}`);
-        lines.push(`Shipping / CB:    ${cmb ? 'Combined ($0.00)' : f2(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}`);
-        lines.push(`Net Max Bid:      ${f2(b.netBid)}`);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+        lines.push(`Shipping / CB:    ${cmb ? 'Combined' : 'Per line'} ${fExact(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}`);
+        lines.push(`Combined Budget Bid: ${bidText(b.netBid)}`);
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            alert('Copy Summary is unavailable in this browser.');
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(lines.join('\n'));
+        } catch (error) {
+            console.error('Could not copy basket summary:', error);
+            alert('Could not copy the basket summary. Check clipboard permissions and try again.');
+            return;
         }
         if (btn) {
             const original = btn.innerText;
@@ -393,10 +422,10 @@
     }
 
     function rBskRow(e) {
-        const ib = Math.max(0, e.gross * cbMult()),
+        const ib = BudgetCore.maxBid(e.gross, 0, 1 - cbMult()),
             mc = e.f.m === 'gold' ? 'is-au' : 'is-ag',
             ico = rIcon(e.f.it[7], e.f.it[0]);
-        return `<div class="birow ${mc}" onclick="jmpBsk('${e.k}')" ontouchstart="bRowS(event)" ontouchmove="bRowM(event)" ontouchend="bRowE('${e.k}')" onpointerdown="bRowS(event)" onpointermove="bRowM(event)" onpointerup="bRowE('${e.k}')"><div class="bi-l"><div class="bi-ico">${ico}</div><div><b>${e.f.it[0]} <span class="qbdg">${e.tp}x</span></b><small>${e.oz.toFixed(4)} ozt · Melt ${f2(e.melt)}</small></div></div><div class="bval"><b>${f2(ib)}</b><small>← rem · dup →</small></div></div>`;
+        return `<div class="birow ${mc}" onclick="jmpBsk('${e.k}')" ontouchstart="bRowS(event)" ontouchmove="bRowM(event)" ontouchend="bRowE('${e.k}')" onpointerdown="bRowS(event)" onpointermove="bRowM(event)" onpointerup="bRowE('${e.k}')"><div class="bi-l"><div class="bi-ico">${ico}</div><div><b>${e.f.it[0]} <span class="qbdg">${e.tp}x</span></b><small>${e.oz.toFixed(4)} ozt · Melt ${f2(e.melt)}</small></div></div><div class="bval"><b>${bidText(ib)}</b><small>Before shipping<br>← rem · dup →</small></div></div>`;
     }
 
     function opnBsk() {
@@ -420,7 +449,7 @@
         if (b.agOz > 0) valuesHtml += `<div class="crow"><span>Pure Silver (Ag):</span><b class="ag-v">${b.agOz.toFixed(4)} ozt · ${f2(b.agMelt)}</b></div>`;
         if (b.auOz > 0) valuesHtml += `<div class="crow"><span>Pure Gold (Au):</span><b class="au-v">${b.auOz.toFixed(4)} ozt · ${f2(b.auMelt)}</b></div>`;
         const barHtml = totMelt > 0 ? `<div class="vbar" title="Melt Ratio: Ag ${agPct.toFixed(2)}% / Au ${auPct.toFixed(2)}%"><div class="vbar-ag" style="width:${agPct.toFixed(2)}%"></div><div class="vbar-au" style="width:${auPct.toFixed(2)}%"></div></div>` : '';
-        shwM(`Basket · ${b.n} Item${b.n > 1 ? 's' : ''}`, 'Tap Jump · Swipe ±', `${rowsHtml}<div class="cboxm">${valuesHtml}${barHtml}<div class="crow"><span>Combined Melt Value:</span><b>${f2(totMelt)}</b></div><div class="crow"><span>Shipping / Cash Back:</span><b>${cmb ? 'Combined ($0.00)' : f2(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}</b></div><div class="crow"><span>Net Combined Max Bid:</span><b class="pos">${f2(b.netBid)}</b></div><div class="bact"><button type="button" class="clr" onclick="clrBsk()">Clear</button><button type="button" onclick="cpyBsk(this)">Copy Summary</button><button type="button" class="record-owned" onclick="openPurchaseRecording()">Record as Owned</button><button type="button" onclick="clsM()">Done</button></div></div>`);
+        shwM(`Basket · ${b.n} Item${b.n > 1 ? 's' : ''}`, 'Tap Jump · Swipe ±', `${rowsHtml}<div class="cboxm">${valuesHtml}${barHtml}<div class="crow"><span>Combined Melt Value:</span><b>${f2(totMelt)}</b></div><div class="crow"><span>Shipping / Cash Back:</span><b>${cmb ? 'Combined' : 'Per line'} ${fExact(b.shp)} · ${cbOn ? cbPct.toFixed(2) + '%' : 'Off'}</b></div><div class="crow"><span>Combined Budget Bid:</span><b class="${b.netBid == null ? 'neg' : 'pos'}">${bidText(b.netBid)}</b></div>${b.netBid == null ? '<div class="crow"><span>Shipping alone exceeds your target after cash back.</span></div>' : ''}<div class="bact"><button type="button" class="clr" onclick="clrBsk()">Clear</button><button type="button" onclick="cpyBsk(this)">Copy Summary</button><button type="button" class="record-owned" onclick="openPurchaseRecording()">Record as Owned</button><button type="button" onclick="clsM()">Done</button></div></div>`);
         $('lpm').classList.add('bsk-m');
     }
 
@@ -548,8 +577,8 @@
             shp = effShp(),
             cb = cbMult(),
             grossBid = oz === 0 ? (typeof it[2] === 'number' ? it[2] : 1) * tp : oz * tv,
-            mb = Math.max(0, (grossBid - shp) * cb);
-        shwM(`${it[0]} <span class="qbdg">${tp}x</span>`, 'Auction Calc', `<div class="cboxm"><div class="crow"><span>Pure ${curM==='gold'?'Gold':'Silver'} (${tp} pc):</span><b>${oz.toFixed(4)} ozt</b></div><div class="crow"><span>Live Melt / Your Max Bid:</span><b>${fUsd(oz*sp,0)} / ${fUsd(mb,0)}</b></div><div class="crow"><span>Active Shipping / CB:</span><b>${cmb?'Combined ($0)':fUsd(shp,0)} · ${cbOn?cbPct+'%':'Off'}</b></div><input type="number" id="aprc" placeholder="Enter Listing / Bid Price ($)" step="any" oninput="updCalc(${oz},${sp},${mb},${shp},${cb})"><div id="cres"></div></div>`);
+            mb = BudgetCore.maxBid(grossBid, shp, 1 - cb);
+        shwM(`${it[0]} <span class="qbdg">${tp}x</span>`, 'Auction Calc', `<div class="cboxm"><div class="crow"><span>Pure ${curM==='gold'?'Gold':'Silver'} (${tp} pc):</span><b>${oz.toFixed(4)} ozt</b></div><div class="crow"><span>Live Melt / Your Budget:</span><b>${fUsd(oz*sp,0)} / ${bidText(mb)}</b></div><div class="crow"><span>Active Shipping / CB:</span><b>${cmb?'Combined':'Per line'} ${fExact(shp)} · ${cbOn?cbPct+'%':'Off'}</b></div><input type="number" id="aprc" placeholder="Enter Listing / Bid Price ($)" step="any" oninput="updCalc(${oz},${sp},${mb},${shp},${cb})"><div id="cres"></div></div>`);
         setTimeout(() => { let el = $('aprc'); if (el) { el.focus();
                 updCalc(oz, sp, mb, shp, cb) } }, 40) }
 
@@ -561,22 +590,21 @@
             el.innerHTML = '<div class="crow"><span>Enter a listing price above to evaluate net $/ozt.</span></div>';
             return;
         }
+        const net = BudgetCore.effectiveCost(raw, shp, 1 - cb),
+            spr = mb == null ? null : mb - raw,
+            budgetResult = spr == null ? 'Shipping exceeds target' : spr >= 0 ? 'Under by ' + fExact(spr) : 'Over by ' + fExact(-spr);
         if (oz === 0) {
-            const net = (raw + shp) * cb,
-                spr = mb - raw,
-                sCls = spr >= 0 ? 'pos' : 'neg';
-            el.innerHTML = `<div class="crow"><span>Effective Net Cost:</span><b>${f2(net)}</b></div><div class="crow"><span>vs. Your Max Bid (${f2(mb)}):</span><b class="${sCls}">${spr >= 0 ? 'Under by ' + f2(spr) : 'Over by ' + f2(-spr)}</b></div>`;
+            const sCls = spr != null && spr >= 0 ? 'pos' : 'neg';
+            el.innerHTML = `<div class="crow"><span>Effective Net Cost:</span><b>${fExact(net)}</b></div><div class="crow"><span>vs. Your Budget (${bidText(mb)}):</span><b class="${sCls}">${budgetResult}</b></div>`;
             return;
         }
-        const net = (raw + shp) * cb,
-            po = net / oz,
+        const po = net / oz,
             df = po - sp,
             pct = (df / sp) * 100,
-            spr = mb - raw,
             spCls = pct <= -10 ? 'x-pos' : (df <= 0 ? 'pos' : (pct >= 15 ? 'x-neg' : 'neg')),
             mbPct = mb > 0 ? ((raw - mb) / mb) * 100 : 0,
-            mbCls = mbPct <= -10 ? 'x-pos' : (spr >= 0 ? 'pos' : (mbPct >= 15 ? 'x-neg' : 'neg'));
-        el.innerHTML = `<div class="crow"><span>Effective Net Cost / ozt:</span><b>${f2(po)} / ozt</b></div><div class="crow"><span>vs. Live Spot (${f2(sp)}):</span><b class="${spCls}">${df >= 0 ? '+' : '−'}${f2(Math.abs(df))} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</b></div><div class="crow"><span>vs. Your Max Bid (${f2(mb)}):</span><b class="${mbCls}">${spr >= 0 ? 'Under by ' + f2(spr) : 'Over by ' + f2(-spr)}</b></div>`;
+            mbCls = spr == null ? 'neg' : mbPct <= -10 ? 'x-pos' : (spr >= 0 ? 'pos' : (mbPct >= 15 ? 'x-neg' : 'neg'));
+        el.innerHTML = `<div class="crow"><span>Effective Net Cost / ozt:</span><b>${fExact(po)} / ozt</b></div><div class="crow"><span>vs. Live Spot (${f2(sp)}):</span><b class="${spCls}">${df >= 0 ? '+' : '−'}${fExact(Math.abs(df))} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</b></div><div class="crow"><span>vs. Your Budget (${bidText(mb)}):</span><b class="${mbCls}">${budgetResult}</b></div>`;
     }
 
     function opnOff() { let sp = spot[curM],
@@ -608,7 +636,7 @@
             sm = Math.abs(tv - spot[curM]) >= 0.005,
             shp = effShp(),
             cb = cbMult();
-        $('c3h').innerText = sm ? 'Melt / Bid / Mkt' : 'Max / Mkt';
+        $('c3h').innerText = sm ? 'Melt / Budget / Mkt' : 'Budget / Mkt';
         let fi = 0;
         $('lst').innerHTML = cat[curM][curS].map((grp, gi) => {
             const groupItems = grp.i.map((it, ii) => ({ it, ii, i: fi++ }));
@@ -634,11 +662,11 @@
                 if (it[3] === 0) {
                     const fv = (typeof it[2] === 'number' ? it[2] : 1) * tp;
                     meltStr = f2(0);
-                    bidStr = f2(Math.max(0, (fv - shp) * cb));
+                    bidStr = bidText(BudgetCore.maxBid(fv, shp, 1 - cb));
                     mktStr = Array.isArray(it[4]) ? `${CollectionCore.formatRetailEstimate(it[4][0] * tp)} – ${CollectionCore.formatRetailEstimate(it[4][1] * tp)}` : 'Unavail.';
                 } else {
                     meltStr = f2(oz * spot[curM]);
-                    bidStr = f2(((oz * tv) - shp) * cb);
+                    bidStr = bidText(BudgetCore.maxBid(oz * tv, shp, 1 - cb));
                     const range = CollectionCore.catalogRetailRange(it, spot[curM], tp);
                     mktStr = CollectionCore.formatCatalogRetailRange(range);
                 }

@@ -1,9 +1,12 @@
-const CACHE_NAME = 'bb-v130';
+const CACHE_NAME = 'bb-v148';
 const ASSETS = [
   './',
   './index.html',
+  './guide.html',
+  './guide.js',
   './styles.css',
   './app.js',
+  './budget-core.js',
   './bb-database.js',
   './catalog-state.js',
   './collection-core.js',

@@ -1258,6 +1258,21 @@ html.pc-open body {
     margin-top: 14px
 }
 
+.guide-link {
+    display: inline-block;
+    padding: 12px 0;
+    color: var(--ac);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px
+}
+
+.guide-link:focus-visible {
+    outline: 2px solid var(--ac);
+    outline-offset: 2px
+}
+
 .pdet {
     background: var(--s1);
     border: 1px solid var(--bs);

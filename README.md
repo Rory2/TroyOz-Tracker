@@ -10,7 +10,7 @@
 ## What the Project Does
 
 * **Dual-Mode Terminal (`AUCTION` ↔ `STACK`):**
-  * **Auction Mode:** Built for high-speed live bidding (eBay, Whatnot, HiBid, estate sales). Calculates reverse-target `Max` bids per lot after factoring in live spot prices (`Ag` / `Au`), Gold-to-Silver Ratio (`GSR`), target spot offset (`±%`), credit card cashback (`1%–5% CB`), and per-item vs. combined shipping.
+  * **Auction Mode:** Built for high-speed live bidding (eBay, Whatnot, HiBid, estate sales). Calculates a `Budget Bid` per lot using your target, credit card cashback (`1%–5% CB`), and per-item vs. combined shipping.
   * **Stacker Mode:** Built for inventory tallying, macro trend checks, and numismatic research. Unlocks the multi-lot Basket into an interactive editable modal, links coin rows directly to **PCGS** Coin & Series Guides, and opens **12-month TradingView spot charts** on long-press.
 * **Personal Collection:** Record actual basket purchases as owned pieces or packages, including cost, condition, fineness, sealed status, assay/card or grading details, and optional retail values. Melt is recalculated from current spot in a Web Worker; collection data lives in IndexedDB and can be backed up as versioned JSON.
 * **Instant Lot Grading (`Auction Calc`):** Long-press any row in Auction Mode to enter a live ask/bid and immediately grade the deal from **Emerald** (`≤ -5.0%` bargain) to **Crimson** (`> +5.0%` over target).
@@ -22,7 +22,7 @@
 
 * **Thumb-Driven Gesture HUD:** Color-coded **Press** (Cyan), **Long-Press** (Coral-Rose), and **Swipe** (Lavender) interactions pack full terminal power into a clean, single-screen mobile interface without menu clutter.
 * **Lightweight & Offline Capable:** Written in dependency-free vanilla JavaScript with Service Worker (`sw.js`) caching for instant offline access on coin show floors.
-* **Reverse-Target Discipline:** Instead of calculating premiums *after* you see a price, Troy-O'z Tracker starts from your disciplined `Target $ / Troy Ounce` and shows your hard maximum bid before the hammer falls.
+* **Reverse-Target Discipline:** Instead of calculating premiums *after* you see a price, Troy-O'z Tracker starts from your chosen `Target $ / Troy Ounce` and shows your Budget Bid before the hammer falls.
 
 ---
 
@@ -43,12 +43,16 @@ python3 -m http.server 8080
 ```
 Then visit `http://localhost:8080` in your browser.
 
+The [user guide](./guide.html) is also linked at the bottom of the app. Its expandable sections include intent-based walkthroughs, worked examples, collection and backup details, troubleshooting, and a gesture map.
+
+Budget Bid is the maximum item price before shipping that keeps the invoice's estimated cost after cash back within the target. Cash back applies to the item price plus shipping; it is received separately from the invoice. The entered shipping is charged once per basket line in per-item mode or once for the entire basket in combined mode. Catalog and Auction Calc values treat the item as a standalone line. Basket line amounts are before shipping; the combined budget deducts total shipping. Budgets round down to cents, and “No bid” means shipping alone exceeds the target after cash back. Taxes, other fees, and cash-back eligibility must be checked separately.
+
 ### Focused Collection Tests
 
 Run the dependency-free valuation and backup-schema tests with:
 
 ```bash
-node --test tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
+node --test tests/budget-core.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
 ```
 
 ---
@@ -62,7 +66,7 @@ node --test tests/collection-core.test.js tests/catalog-state.test.js tests/coll
 | **`Use Spot ±%` Pill** | Snap target back to `0%` spot | Open `-10%` to `+20%` offset grid | — |
 | **Cash Back (`1.5% CB`)** | Toggle cashback discount on/off | Select `1%–5%` cashback rate | — |
 | **`Shipping ⇄` Label** | Flip Per-Item ↔ Combined shipping | — | — |
-| **Coin / Bar Row** | Add active quantity to Basket | **Auction:** Grade Ask (`Auction Calc`)<br>**Stacker:** Open PCGS Coin Guide | — |
+| **Coin / Bar Row** | Select item; in Stacker mode, tap the selected row to adjust quantity | **Auction:** Grade Ask (`Auction Calc`)<br>**Stacker:** Open PCGS Coin Guide, where available | **Stacker:** Add or remove item from Basket |
 | **Left Flag / Globe Rail** | Open Roll / Tube multiplier drawer | — | — |
 | **Basket Bar** | **Stacker:** Open editable Basket modal | Clear basket | — |
 | **GSR Pill** | Open Personal Collection | Open Personal Collection | — |

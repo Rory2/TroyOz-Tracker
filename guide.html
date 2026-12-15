@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f3eb">
+    <title>Guide | Troy-O'z Tracker</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: #292a23;
+            background: #f6f3eb;
+            line-height: 1.6;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        a { color: #465732; }
+        a:focus-visible { outline: 3px solid #734a36; outline-offset: 4px; }
+        .shell { max-width: 800px; margin: auto; padding: 20px 24px 80px; }
+        .top {
+            display: flex; justify-content: space-between; gap: 16px; align-items: center;
+            padding-bottom: 20px; border-bottom: 1px solid #dcd9ce;
+        }
+        .brand, .eyebrow, .step-label, .status {
+            font-size: .72rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase;
+        }
+        .brand { color: #525548; }
+        .back {
+            display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+            border: 1px solid #b5b7a5; border-radius: 999px; color: #39482c;
+            font-size: .875rem; font-weight: 700; text-decoration: none; white-space: nowrap;
+        }
+        .back:hover, .section-links a:hover { background: #e3e8d7; }
+        header { padding: clamp(42px, 8vw, 72px) 0 44px; }
+        .eyebrow, .step-label { color: #4b5c35; }
+        h1, h2, h3, p { margin: 0; }
+        h1 { max-width: 15ch; font-size: clamp(2.35rem, 8vw, 4rem); line-height: 1.08; letter-spacing: -.045em; margin: 15px 0 20px; font-weight: 700; }
+        h2 { font-size: clamp(1.6rem, 5vw, 2.25rem); line-height: 1.2; letter-spacing: -.03em; font-weight: 700; }
+        h3 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.01em; }
+        p { margin-top: 12px; }
+        .intro { max-width: 55ch; color: #4b4d43; font-size: 1.05rem; }
+        .choices { display: grid; gap: 12px; margin: 22px 0 20px; }
+        .choice {
+            position: relative; display: block; padding: 24px; border: 0; border-radius: 24px;
+            background: #ebe8de; color: #292a23;
+        }
+        a.choice { padding-right: 58px; background: #e2e8d7; color: #26341f; text-decoration: none; }
+        .choice-arrow {
+            position: absolute; top: 21px; right: 22px;
+            font-size: 1.3rem; line-height: 1;
+        }
+        a.choice:hover { background: #d3dec6; }
+        a.choice-basket { background: #f0e2d5; color: #472e24; }
+        a.choice-basket:hover { background: #e9d3c1; }
+        a.choice-collection { background: #ebe1db; color: #482e29; }
+        a.choice-collection:hover { background: #e4d3c9; }
+        a.choice-research { background: #e9e1e4; color: #49333e; }
+        a.choice-research:hover { background: #e0d1d8; }
+        .choice p { max-width: 34ch; margin-top: 7px; color: #494a40; font-size: .95rem; }
+        .status { display: block; color: #6d4f3e; margin-top: 16px; }
+        .guide-section {
+            margin-top: 80px; padding-top: 32px; border-top: 1px solid #cbcdbd;
+            scroll-margin-top: 24px;
+        }
+        .guide-section h2 { margin-top: 8px; }
+        main > .guide-section { margin-top: 12px; padding-top: 0; border-top: 0; }
+        #evaluate { margin-top: 40px; }
+        .guide-accordion { border: 1px solid #cbcdbd; border-radius: 18px; background: #f1eee5; }
+        .guide-accordion > summary {
+            position: relative; display: block; padding: 18px 56px 18px 20px; cursor: pointer; list-style: none;
+        }
+        .guide-accordion > summary::-webkit-details-marker { display: none; }
+        .guide-accordion > summary::after {
+            content: "+"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%);
+            font-size: 1.8rem; line-height: 1; color: #465732;
+        }
+        .guide-accordion[open] > summary::after { content: "\2212"; }
+        .guide-accordion > summary:focus-visible { outline: 3px solid #734a36; outline-offset: 3px; border-radius: 18px; }
+        .guide-accordion > summary h2 { margin-top: 4px; font-size: clamp(1.3rem, 4vw, 1.65rem); }
+        .guide-accordion[open] { padding-bottom: 24px; }
+        .guide-accordion > :not(summary) { margin-left: 20px; margin-right: 20px; }
+        .guide-accordion .guide-section { margin-top: 32px; }
+        .basket-section .eyebrow, .basket-section .step-label { color: #74472e; }
+        .collection-section .eyebrow, .collection-section .step-label { color: #70463b; }
+        .research-section .eyebrow, .research-section .step-label { color: #70475c; }
+        .section-intro { max-width: 58ch; color: #4b4d43; font-size: 1.05rem; }
+        .steps { margin: 28px 0 24px; padding: 0; list-style: none; }
+        .step { padding: 26px 0; border-top: 1px solid #ddded3; }
+        .step h3 { margin-top: 8px; }
+        .direction {
+            margin-top: 16px; padding: 16px 18px; border-radius: 4px 18px 18px 4px;
+            border-left: 3px solid #875a3e; background: #f0e7dc; color: #46382c;
+        }
+        .direction strong { color: #704329; }
+        .gesture-key {
+            padding: 18px 20px; margin-bottom: 36px; border-radius: 18px;
+            background: #edeae1;
+        }
+        .gesture-key h2 { font-size: 1rem; letter-spacing: 0; }
+        .gesture-key p { color: #4b4d43; font-size: .9rem; }
+        .gesture-key-list {
+            display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin-top: 12px;
+        }
+        .gesture-key-group { display: inline-flex; gap: 8px; }
+        .gesture {
+            display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+            border-radius: 999px; color: #303e26; background: #e1e8d8;
+            font-size: .85rem; line-height: 1.5; white-space: nowrap; vertical-align: baseline;
+        }
+        .gesture-tap { font-weight: 400; }
+        .gesture-tap::before, .gesture-hold::before {
+            content: ""; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%;
+        }
+        .gesture-hold { background: #e9d8c9; color: #603b28; font-weight: 800; }
+        .direction .gesture-hold { color: #603b28; }
+        .gesture-hold::before { box-shadow: inset 0 0 0 2px #e9d8c9; background: currentColor; }
+        .gesture-swipe { background: #e8dee3; color: #593c4c; font-style: italic; }
+        .gesture-swipe .gesture-text { text-decoration: underline; text-underline-offset: 3px; }
+        .gesture-arrows { font-style: normal; font-weight: 700; letter-spacing: -.08em; }
+        .practice { margin-top: 24px; padding: 18px 20px; border-radius: 18px; background: #e8e3dc; }
+        .practice summary { cursor: pointer; font-weight: 700; }
+        .practice-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+        .practice label { display: grid; gap: 4px; font-size: .9rem; font-weight: 650; }
+        .practice input, .practice select { width: 100%; padding: 9px; border: 1px solid #92978a; border-radius: 6px; background: #fff; color: #292a23; font: inherit; }
+        .practice-result { display: block; margin-top: 16px; color: #303e26; }
+        .note { padding: 22px 24px; border-radius: 22px; background: #e2e8d7; color: #303e26; }
+        .section-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+        .section-links a {
+            display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px;
+            border: 1px solid #b5b7a5; border-radius: 999px; font-weight: 700; text-decoration: none;
+        }
+        @media (min-width: 600px) {
+            .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 380px) {
+            .shell { padding-left: 16px; padding-right: 16px; }
+            .choice { padding-left: 20px; padding-right: 20px; }
+            a.choice { padding-right: 54px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <nav class="top" aria-label="Guide navigation">
+            <span class="brand">Troy-O'z Tracker</span>
+            <a class="back" href="./index.html">Return to app</a>
+        </nav>
+        <main>
+            <header>
+                <span class="eyebrow">User guide</span>
+                <h1>Welcome to Troy-O'z Tracker</h1>
+                <p class="intro">Troy-O'z Tracker helps you evaluate purchases and keep a record of your collection. This guide will help you find the tools that fit what you're doing.</p>
+            </header>
+
+            <aside class="gesture-key" aria-labelledby="gesture-key-heading">
+                <h2 id="gesture-key-heading">Gesture key</h2>
+                <p>These labels show how to interact with the app.</p>
+                <div class="gesture-key-list">
+                    <span class="gesture-key-group">
+                        <span class="gesture gesture-tap">TAP</span>
+                        <strong class="gesture gesture-hold">HOLD</strong>
+                    </span>
+                    <span class="gesture-key-group">
+                        <em class="gesture gesture-swipe"><span class="gesture-arrows" aria-hidden="true">‹‹‹</span><span class="gesture-text">LEFT SWIPE</span></em>
+                        <em class="gesture gesture-swipe"><span class="gesture-text">RIGHT SWIPE</span><span class="gesture-arrows" aria-hidden="true">›››</span></em>
+                    </span>
+                </div>
+                <p><a href="#gesture-map">View the gesture map &rarr;</a></p>
+            </aside>
+
+            <section aria-labelledby="start-heading">
+                <h2 id="start-heading">Where would you like to begin?</h2>
+                <div class="choices">
+                    <a class="choice" href="#evaluate">
+                        <h3>Evaluate an item</h3>
+                        <p>Review its specifications and set a budget for a potential purchase.</p>
+                        <span class="choice-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="choice choice-basket" href="#basket">
+                        <h3>Review a basket</h3>
+                        <p>Look at several items together before deciding what to buy.</p>
+                        <span class="choice-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="choice choice-collection" href="#collection">
+                        <h3>Track your collection</h3>
+                        <p>Record what you own, what you paid, and your collection's estimated value.</p>
+                        <span class="choice-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="choice choice-research" href="#research">
+                        <h3>Research an item</h3>
+                        <p>Explore the information and reference links available in the app.</p>
+                        <span class="choice-arrow" aria-hidden="true">→</span>
+                    </a>
+                </div>
+                <p class="intro">Prefer to learn by doing? Try an <a href="#example-auction">auction example</a>, a <a href="#example-basket">basket purchase</a>, or a <a href="#example-custom">custom item</a>. For a quick answer, visit <a href="#troubleshooting">troubleshooting</a> or the <a href="#gesture-map">gesture map</a>.</p>
+            </section>
+
+            <section id="evaluate" class="guide-section" aria-labelledby="evaluate-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Buying &middot; Quick start</span>
+                <h2 id="evaluate-heading">Evaluate an item</h2></summary>
+                <p class="section-intro">When you're reviewing a potential purchase, the app helps you check the item's specifications and calculate a budget based on your target.</p>
+
+                <ol class="steps">
+                    <li class="step">
+                        <span class="step-label">Step 01</span>
+                        <h3>Choose Auction mode and your metal</h3>
+                        <p>Check that the header says <strong>AUCTION</strong>. Select <strong>SILVER</strong> or <strong>GOLD</strong>, then choose the relevant catalog section.</p>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> the Troy-O'z Tracker header to switch between Auction and Stacker modes.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 02</span>
+                        <h3>Find and identify the item</h3>
+                        <p>Find the closest catalog entry. Check its description and <strong>Spec / ozt</strong> column against the item you're considering. The ozt figure is the fine precious-metal weight used in the calculation.</p>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> an item row to select it before changing its active quantity. For available rolls or other multiples, tap the flag or globe beside the item and choose an option.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 03</span>
+                        <h3>Set your target and costs</h3>
+                        <p>Check the displayed spot price, then enter your chosen <strong>Target $ / Troy Ounce</strong>. Set <strong>Active Quantity</strong> for the selected item, enter shipping, and check whether cash back applies.</p>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> Use Spot to set the target to the displayed spot price. <strong class="gesture gesture-hold">HOLD</strong> it to choose a percentage above or below spot. This is useful when you expect to pay a premium or are looking for a deal below spot.</p>
+                        <p>Shipping applies once to this item line. For a basket, per-item shipping applies once per line, while combined shipping applies once to the whole basket. Cash back applies to the full invoice, including shipping, and is received separately. It changes your net cost; the spot offset changes your target. <a href="#practice">Try the calculation</a>.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 04</span>
+                        <h3>Read your budget</h3>
+                        <p>Find <strong>Budget / Mkt</strong> on the right. Your budget is based on your target and the active settings; the market range is a separate estimate. When your target differs from spot, the column also shows melt value.</p>
+                        <p class="direction"><strong class="gesture gesture-hold">HOLD</strong> the item row in Auction mode to open Auction Calc. Enter a listing or bid price to compare it with your budget and spot.</p>
+                        <p>Repeat for other items, checking the selected quantity and settings each time.</p>
+                    </li>
+                </ol>
+                <aside class="note">
+                    <strong>Keep in mind</strong>
+                    <p>A budget is a guide based on your inputs, not an appraisal or a guarantee of value. Market estimates are broad and may not reflect a specific item's condition, rarity, or other costs. Verify the item's details and any fees before buying.</p>
+                </aside>
+                <div class="section-links">
+                    <a href="#example-auction">Show me an auction example</a>
+                    <a href="#basket">I'm considering several items</a>
+                    <a href="#research">I want to research it first</a>
+                    <a href="#start-heading">Choose another path</a>
+                    <a href="./index.html">Return to the app</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="basket" class="guide-section basket-section" aria-labelledby="basket-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Basket &middot; Quick start</span>
+                <h2 id="basket-heading">Review a basket</h2></summary>
+                <p class="section-intro">The basket brings items you're considering together. It isn't a record of what you own; you can add items to your collection once you've purchased them.</p>
+
+                <ol class="steps">
+                    <li class="step">
+                        <span class="step-label">Step 01</span>
+                        <h3>Choose items in Stacker mode</h3>
+                        <p>Check that the header says <strong>STACKER</strong>. Select an item and set its active quantity. If the item offers rolls, tubes, or other multiples, use the flag or globe beside it to choose one.</p>
+                        <p class="direction"><em class="gesture gesture-swipe"><span class="gesture-text">RIGHT SWIPE</span><span class="gesture-arrows" aria-hidden="true">›››</span></em> on the item row to add it to the basket with its current <strong>Active Quantity</strong>. Repeat for other items, including silver and gold if needed.</p>
+                        <p>Swiping right again on an item already in the basket increases its quantity by one. Swiping left removes that item from the basket.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 02</span>
+                        <h3>Open and review your basket</h3>
+                        <p>The basket bar appears after an item is added. It shows the number of item lines, fine metal weights, and the combined budget.</p>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> the basket bar to see the individual lines, combined melt value, shipping and cash-back settings, and <strong>Combined Budget Bid</strong>.</p>
+                        <p>Check your target for each metal and the active shipping and cash-back settings. The combined budget is calculated from those settings; it isn't a final purchase price.</p>
+                        <p>Each line shows its budget before shipping; the combined budget accounts for shipping across the basket. Use <strong>Copy Summary</strong> if you want to copy the basket details.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 03</span>
+                        <h3>Make changes</h3>
+                        <p class="direction"><em class="gesture gesture-swipe"><span class="gesture-text">RIGHT SWIPE</span><span class="gesture-arrows" aria-hidden="true">›››</span></em> on a basket line to increase its quantity by one, or <em class="gesture gesture-swipe"><span class="gesture-arrows" aria-hidden="true">‹‹‹</span><span class="gesture-text">LEFT SWIPE</span></em> to reduce it by one. Reducing the quantity below one removes the line.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> a basket line to return to its catalog entry, where you can adjust the active quantity or an available multiple.</p>
+                        <p>The <strong>Clear</strong> button clears the entire basket. <strong class="gesture gesture-hold">HOLD</strong> the basket bar to clear it as well.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 04</span>
+                        <h3>Record what you purchased</h3>
+                        <p>After buying, choose <strong>Record as Owned</strong> from the basket. Select the lines you purchased and confirm the actual quantity, form, cost, and any other details you want to keep before saving them to your collection.</p>
+                        <p>Checked lines are removed from the basket after the collection save succeeds; unchecked lines remain. If the basket cannot be cleared after saving, the app will let you know.</p>
+                    </li>
+                </ol>
+                <aside class="note">
+                    <strong>Keep in mind</strong>
+                    <p>The basket is for planning. Its budget and melt values depend on the app's settings and spot prices, and don't replace the actual price you paid or account for every possible fee.</p>
+                </aside>
+                <div class="section-links">
+                    <a href="#example-basket">Show me a purchase example</a>
+                    <a href="#collection">I've bought something</a>
+                    <a href="#evaluate">I want to evaluate one item</a>
+                    <a href="#start-heading">Choose another path</a>
+                    <a href="./index.html">Return to the app</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="collection" class="guide-section collection-section" aria-labelledby="collection-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Collection &middot; Quick start</span>
+                <h2 id="collection-heading">Track your collection</h2></summary>
+                <p class="section-intro">Keep a record of what you own, including its weight, purchase cost, and other details. You can start with an item you already have or record a purchase from the basket.</p>
+
+                <ol class="steps">
+                    <li class="step">
+                        <span class="step-label">Step 01</span>
+                        <h3>Open your collection</h3>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> <strong>GSR</strong> at the top of the app to open Personal Collection. This works from either Auction or Stacker mode.</p>
+                        <p>If you've enabled device lock, verify with your device passkey when prompted.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 02</span>
+                        <h3>Add something you own</h3>
+                        <p>Choose <strong>Add custom item</strong>. Enter the name and choose its metal, type, category, form, and quantity. Enter the actual cost per piece or package and the purchase date, then add any details you want to keep, such as condition, issuer, serial number, or notes.</p>
+                        <p>Choose grams or troy ounces and enter the weight per piece. If you're entering the item's gross weight rather than its fine-metal content, select <strong>Gross item weight</strong> and enter its fineness.</p>
+                        <p class="direction"><span class="gesture gesture-tap">TAP</span> <strong>Add to collection</strong> when the details are ready. To record items from a basket instead, use <strong>Record as Owned</strong> in the basket.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 03</span>
+                        <h3>Review and update your holdings</h3>
+                        <p>The overview separates melt value, purchase cost, and estimated retail. Open <strong>Category totals</strong>, then select a metal or category to see its owned items. Select an item to see its details and use <strong>Edit</strong> to make changes.</p>
+                        <p>Retail estimates are guides, not appraisals; some items may not have an automatic estimate. Item details can also be browsed with the Previous and Next buttons or a horizontal swipe.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 04</span>
+                        <h3>Keep a backup</h3>
+                        <p>Your collection is stored locally in the browser or installed app. Choose <strong>Export</strong> from the collection overview and keep the downloaded JSON backup somewhere safe, especially before changing devices or clearing site data.</p>
+                        <p>To restore a backup, choose <strong>Import</strong>. Merge adds new entries without replacing existing IDs; Replace removes the current collection and restores the backup. Review the choice carefully before proceeding.</p>
+                    </li>
+                </ol>
+                <aside class="note">
+                    <strong>Privacy and backups</strong>
+                    <p>Optional device lock is a privacy screen, not encryption. Keep a backup and access to your passkey; there is no in-app passkey recovery, and clearing site data can delete the collection.</p>
+                </aside>
+                <div class="section-links">
+                    <a href="#example-custom">Show me a custom item</a>
+                    <a href="#collection-details">Explain collection values and backups</a>
+                    <a href="#troubleshooting">Something isn't working</a>
+                    <a href="#start-heading">Choose another path</a>
+                    <a href="./index.html">Return to the app</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="research" class="guide-section research-section" aria-labelledby="research-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Research &middot; Quick start</span>
+                <h2 id="research-heading">Research an item</h2></summary>
+                <p class="section-intro">The catalog is a useful starting point, but a coin's date, mintmark, variety, and condition can matter as much as its metal content. Here's how to look beyond the headline numbers.</p>
+
+                <ol class="steps">
+                    <li class="step">
+                        <span class="step-label">Step 01</span>
+                        <h3>Find the closest catalog entry</h3>
+                        <p>Switch to <strong>STACKER</strong> mode by tapping the Troy-O'z Tracker header. Choose <strong>SILVER</strong> or <strong>GOLD</strong>, then a catalog section. Some world coins are grouped by country; open the country to see its entries.</p>
+                        <p>Compare the description, fineness, and <strong>Spec / ozt</strong> with the item in front of you. The ozt figure is fine precious-metal weight, and it changes with the selected quantity or multiple.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 02</span>
+                        <h3>Open a reference, when available</h3>
+                        <p class="direction"><strong class="gesture gesture-hold">HOLD</strong> the item row in Stacker mode to open its <strong>PCGS Guide</strong> links. Choose a link to visit the reference in a new tab.</p>
+                        <p>For example, hold <strong>U.S. Dime</strong> and choose the matching Barber, Mercury, or Roosevelt guide. Not every catalog entry has a link; if nothing opens, use another trusted reference. Some links lead to a broader series or country guide rather than the exact item.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 03</span>
+                        <h3>Compare the details</h3>
+                        <p>Check the date, mintmark, variety, and condition against the reference. A series guide may not cover every date, size, or special issue. The app's market range is a broad, spot-linked estimate, not a grade-specific appraisal or a guaranteed selling price.</p>
+                        <p>For context on the catalog's metal assumptions, open <strong>Purity &amp; Fineness Disclosure</strong> at the bottom of the app for the selected metal and section.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-label">Step 04</span>
+                        <h3>Look at the metal's recent history</h3>
+                        <p class="direction"><strong class="gesture gesture-hold">HOLD</strong> the <strong>Ag</strong> or <strong>Au</strong> spot readout in Stacker mode to open a 12-month TradingView chart. Use <strong>Open Full Interactive Chart</strong> for a larger view.</p>
+                        <p>The chart follows the metal, not the value of a particular coin. Reference links, charts, and fresh spot prices need an internet connection; the app can still display an older saved or starting spot price when it can't refresh. Use <strong>Sync</strong> and check the connection before relying on it.</p>
+                    </li>
+                </ol>
+                <aside class="note">
+                    <strong>Put it together</strong>
+                    <p>Use the catalog, outside references, and the details of the actual item together. For a meaningful comparison, check recent comparable sales and consider authentication or professional advice when appropriate.</p>
+                </aside>
+                <div class="section-links">
+                    <a href="#evaluate">I'm ready to set a budget</a>
+                    <a href="#collection">I already own it</a>
+                    <a href="#troubleshooting">I can't find a reference</a>
+                    <a href="#start-heading">Choose another path</a>
+                    <a href="./index.html">Return to the app</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="examples" class="guide-section" aria-labelledby="examples-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Learn by doing</span>
+                <h2 id="examples-heading">Three worked examples</h2></summary>
+                <p class="section-intro">These are fictional examples, not current prices or recommendations. Use your own item details, prices, and settings when making a decision.</p>
+                <details id="practice" class="practice">
+                    <summary>Try shipping and cash back</summary>
+                    <p>Explore a single-metal basket. This is practice only; it doesn't change the app. Cash back is applied to the invoice, including shipping, after purchase. Check your card's eligibility and other fees.</p>
+                    <form id="practice-budget" novalidate>
+                        <div class="practice-fields">
+                            <label>Total fine weight (ozt)<input name="weight" type="number" min="0" step="any" value="1" required></label>
+                            <label>Target per ozt ($)<input name="target" type="number" min="0" step="any" value="100" required></label>
+                            <label>Shipping amount ($)<input name="shipping" type="number" min="0" step="any" value="5" required></label>
+                            <label>Basket lines<input name="lines" type="number" min="1" step="1" value="2" required></label>
+                            <label>Shipping mode<select name="mode"><option value="combined">Combined: once</option><option value="line">Per item: once per line</option></select></label>
+                            <label>Cash back (%)<input name="cashback" type="number" min="0" max="5" step="any" value="5" required></label>
+                            <label>Example item bid ($)<input name="bid" type="number" min="0" step="any" value="100" required></label>
+                        </div>
+                        <output id="practice-result" class="practice-result" aria-live="polite"></output>
+                        <noscript><p>Enable JavaScript to use this practice calculator.</p></noscript>
+                    </form>
+                    <p>A spot offset changes your target per ounce. Cash back changes your eventual net cost; it isn't an immediate reduction in the invoice. The maximum item bid excludes shipping and rounds down to the cent. If shipping alone exceeds the target after cash back, there is no feasible bid.</p>
+                </details>
+
+                <section id="example-auction" class="step guide-section" aria-labelledby="example-auction-heading">
+                    <h3 id="example-auction-heading">An auction for one silver coin</h3>
+                    <p>Suppose you're considering one 1 ozt American Silver Eagle. For this example, assume silver spot is $40/ozt, your target is $40/ozt, shipping is $5 per item, and cash back is off.</p>
+                    <p>In <strong>Auction</strong>, choose <strong>SILVER</strong>, select <strong>1 ozt Amer. Silver Eagle</strong>, and set Active Quantity to 1. Enter the $40 target and $5 shipping, and check that shipping isn't combined and cash back is off.</p>
+                    <p>The metal target is $40. With $5 shipping deducted, the app's <strong>Budget</strong> is $35. Hold the row for <strong>Auction Calc</strong>, then enter a $34 listing or bid: it shows $39/ozt effective net cost and $1 under the budget. Taxes or other fees not entered here are separate.</p>
+                    <div class="section-links">
+                        <a href="#evaluate">Walk me through evaluating</a>
+                        <a href="#research">I need to research the coin</a>
+                    </div>
+                </section>
+
+                <section id="example-basket" class="step guide-section basket-section" aria-labelledby="example-basket-heading">
+                    <h3 id="example-basket-heading">Two coins, then a purchase</h3>
+                    <p>Suppose you buy two loose 1 ozt American Silver Eagles for $45 each. In <strong>Stacker</strong>, select that catalog row, set <strong>Active Quantity</strong> to 2, and swipe right to put the two coins in the basket. Open the basket bar to review them.</p>
+                    <p>After buying, choose <strong>Record as Owned</strong>. Leave the purchased line checked, confirm two loose pieces, enter $45 as <strong>Cost per piece</strong>, and check the purchase date and other details. Choose <strong>Save to collection</strong>. The recorded purchase cost is $90; enter costs that reflect your own records.</p>
+                    <p>Checked lines are removed from the basket only after the collection saves. Unchecked lines stay in the basket; if removal fails after saving, the app reports it.</p>
+                    <div class="section-links">
+                        <a href="#basket">Walk me through the basket</a>
+                        <a href="#collection-details">Explain my collection totals</a>
+                    </div>
+                </section>
+
+                <section id="example-custom" class="step guide-section collection-section" aria-labelledby="example-custom-heading">
+                    <h3 id="example-custom-heading">Record a piece of raw gold</h3>
+                    <p>Suppose you have one loose piece of raw gold weighing 2 grams gross, with a known fineness of 23k, and paid $150. These are example details, not assumptions about all raw gold.</p>
+                    <p>Open <strong>GSR</strong> and choose <strong>Add custom item</strong>. Name it, select <strong>Gold</strong> and the <strong>Raw</strong> type, and choose a suitable category. Leave the form as <strong>Loose</strong> and quantity at 1.</p>
+                    <p>Enter 2 for the weight, select <strong>Grams (g)</strong>, choose <strong>Gross item weight</strong>, and select <strong>23k (.9583)</strong> for fineness. Enter $150 as the cost per piece and check the purchase date, then choose <strong>Add to collection</strong>. The app calculates the fine-metal content from the gross weight and fineness.</p>
+                    <p>If fineness isn't known, don't guess: gross weight alone isn't enough for that calculation. Obtain a reliable fineness or fine-metal weight before recording it.</p>
+                    <div class="section-links">
+                        <a href="#collection">Walk me through the collection</a>
+                        <a href="#collection-details">Explain weight and value</a>
+                    </div>
+                </section>
+                </details>
+            </section>
+
+            <section id="collection-details" class="guide-section collection-section" aria-labelledby="collection-details-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Collection &middot; In more detail</span>
+                <h2 id="collection-details-heading">Understand your collection</h2></summary>
+                <p class="section-intro">A useful record separates what you own, what you paid, and what it might be worth. Those are related, but they aren't interchangeable.</p>
+                <div class="steps">
+                    <section class="step" aria-labelledby="details-weight">
+                        <h3 id="details-weight">Weight, form, and cost</h3>
+                        <p><strong>Fine weight</strong> is the precious-metal content; <strong>gross weight</strong> is the whole item. For gross weight, enter fineness so the app can calculate the fine content. Choose grams or troy ounces and enter the weight for one piece, not the entire quantity.</p>
+                        <p>For loose pieces, enter the number of pieces and cost per piece. For a package, check the form, number of packages, pieces in each package, package condition, and cost per package. Issuer, serial, condition, and notes help distinguish an individual item; different loose-piece serials can be recorded separately.</p>
+                    </section>
+                    <section class="step" aria-labelledby="details-values">
+                        <h3 id="details-values">Melt, cost, and retail</h3>
+                        <p><strong>Melt</strong> uses the fine-metal content and last available spot price. <strong>Cost</strong> is what you recorded paying. <strong>Retail</strong> is an estimate, not the same thing as melt or a guaranteed offer.</p>
+                        <p>Some entries qualify for an automatic, spot-linked retail range; eligibility depends on details such as type, variant, weight, date, condition, and form. Where an item isn't covered, the estimate can be unavailable. The overview shows a combined range and a count with values; category totals use estimate midpoints. Both exclude unvalued items. A category marked <strong>Partial</strong> includes items without estimates.</p>
+                        <p>In a custom-item form, open <strong>Retail estimate</strong> to review the automatic preview or enter your own retail value, source, and date. These fields are shown directly when recording or editing other items. Manual values override automatic estimates. Check comparable sales and the item's actual condition before relying on any estimate.</p>
+                    </section>
+                    <section class="step" aria-labelledby="details-backup">
+                        <h3 id="details-backup">Back up and restore</h3>
+                        <p>Choose <strong>Export</strong> in the collection overview to download a JSON backup. Store it somewhere safe outside the app; it contains your collection details. Export again after changes you want to preserve.</p>
+                        <p>On the destination browser or app, open the collection, choose <strong>Import</strong>, and select the backup. After validation, <strong>Merge new entries</strong> adds entries with new IDs and keeps existing IDs. <strong>Replace collection</strong> removes the current collection and restores the backup. Export the destination collection first if you may need it.</p>
+                    </section>
+                    <section class="step" aria-labelledby="details-lock">
+                        <h3 id="details-lock">Optional device lock</h3>
+                        <p>Export a backup first. In the collection overview, choose <strong>Enable device lock</strong> and follow the device's passkey prompt. A supported browser and HTTPS are required; verification may use your device PIN or biometrics. Setup is separate for each browser or installed-app storage.</p>
+                        <p>Unlocking gives a five-minute session; returning focus before it expires starts a fresh five minutes. If a form locks, its unsaved draft remains while the app stays open, but not after closing or reloading. To turn the lock off, choose <strong>Disable device lock</strong> and verify. Reload other open tabs after changing the lock.</p>
+                        <p>Device lock is a privacy screen, <strong>not encryption</strong>. There is no in-app passkey recovery. Keep access to your passkey provider's recovery options and a safe backup; clearing site data can remove collection data.</p>
+                    </section>
+                </div>
+                <div class="section-links">
+                    <a href="#example-custom">Show me a weight example</a>
+                    <a href="#troubleshooting">I need help</a>
+                    <a href="#collection">Back to collection quick start</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="troubleshooting" class="guide-section research-section" aria-labelledby="troubleshooting-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">When something isn't working</span>
+                <h2 id="troubleshooting-heading">Troubleshooting</h2></summary>
+                <details class="practice">
+                    <summary>Install the app on your device</summary>
+                    <p>Open the app in your browser. On iPhone or iPad, use Share, then Add to Home Screen. On supported Android browsers, use the browser menu and look for Install app or Add to Home screen. The exact wording depends on your browser. Open the installed app while online first so it can cache its files; fresh spot prices and outside references still need a connection.</p>
+                </details>
+                <p class="section-intro">Start with the message on screen, and avoid clearing site data as a first step: it can remove your local collection.</p>
+                <div class="steps">
+                    <section class="step" aria-labelledby="help-spot">
+                        <h3 id="help-spot">Spot prices or charts aren't updating</h3>
+                        <p>Check your connection and tap <strong>Sync</strong>. If the refresh fails, the app can still show a previously saved or starting price; the status dots turn amber. Check an independent current price before relying on a calculation. TradingView charts and external references also need internet access.</p>
+                    </section>
+                    <section class="step" aria-labelledby="help-reference">
+                        <h3 id="help-reference">Holding a row doesn't open a reference</h3>
+                        <p>Check that you're in <strong>Stacker</strong> mode and hold the row itself, away from the flag or globe. Not every item has a PCGS link; a broader series guide may not cover your exact item. Use another reliable reference if needed.</p>
+                    </section>
+                    <section class="step" aria-labelledby="help-import">
+                        <h3 id="help-import">A backup won't import</h3>
+                        <p>Choose a collection JSON backup created by <strong>Export</strong>, and read the import error. Files over 10 MB or backups that fail validation cannot be imported. Try an intact backup; don't choose Replace unless you intend to remove the destination collection.</p>
+                        <p>If opening the collection reports a storage or upgrade problem, close other app tabs and retry. Keep your existing backup safe.</p>
+                    </section>
+                    <section class="step" aria-labelledby="help-passkey">
+                        <h3 id="help-passkey">The passkey prompt isn't working</h3>
+                        <p>Use a supported browser over HTTPS and the same site and device passkey used for setup. Check your device's passkey settings or provider's recovery options, then try <strong>Unlock collection</strong> again. Canceling or failing verification doesn't unlock it.</p>
+                        <p>There is no in-app passkey recovery. Don't clear site data to troubleshoot: that can delete the collection. Keep a safe export and use your passkey provider's recovery options.</p>
+                    </section>
+                    <section class="step" aria-labelledby="help-saved">
+                        <h3 id="help-saved">The purchase saved, but the basket didn't clear</h3>
+                        <p>If the app reports that the collection was saved but basket removal failed, check the collection before trying again so you don't create duplicates. Once you've confirmed the entries, remove the remaining basket lines separately.</p>
+                    </section>
+                </div>
+                <div class="section-links">
+                    <a href="#collection-details">Backups and device lock</a>
+                    <a href="#gesture-map">Gesture map</a>
+                    <a href="#start-heading">Choose another path</a>
+                </div>
+                </details>
+            </section>
+
+            <section id="gesture-map" class="guide-section" aria-labelledby="gesture-map-heading">
+                <details class="guide-accordion" name="guide-sections">
+                <summary><span class="eyebrow">Quick reference</span>
+                <h2 id="gesture-map-heading">Gesture map</h2></summary>
+                <p class="section-intro">The same gesture can do different things depending on where you use it and which mode you're in. Here's the short version.</p>
+
+                <div class="steps">
+                    <section class="step" aria-labelledby="gestures-controls">
+                        <h3 id="gestures-controls">Header and controls</h3>
+                        <p><span class="gesture gesture-tap">TAP</span> the <strong>Troy-O'z Tracker header</strong> to switch between Auction and Stacker modes.</p>
+                        <p><strong class="gesture gesture-hold">HOLD</strong> the header to reset targets, quantities, shipping, and other settings. This also clears the basket and returns to Auction mode; it does not delete your collection.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> <strong>Use Spot</strong> to set the target to spot; <strong class="gesture gesture-hold">HOLD</strong> it to choose an offset above or below spot.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> <strong>Cash Back</strong> to turn it on or off; <strong class="gesture gesture-hold">HOLD</strong> it to choose a rate.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> the <strong>Shipping</strong> label to switch between per-item and combined shipping; <strong class="gesture gesture-hold">HOLD</strong> it to clear shipping to $0 and return to per-item shipping. Per-item means once per basket line; combined means once for the basket.</p>
+                        <p><strong class="gesture gesture-hold">HOLD</strong> <strong>Active Quantity</strong> to reset the selected item's quantity to one.</p>
+                        <p>In <strong>Stacker</strong> mode, <strong class="gesture gesture-hold">HOLD</strong> the <strong>Ag</strong> or <strong>Au</strong> spot readout for its TradingView chart. Use <strong>Sync</strong> to refresh spot prices.</p>
+                    </section>
+                    <section class="step" aria-labelledby="gestures-catalog">
+                        <h3 id="gestures-catalog">Catalog items</h3>
+                        <p><span class="gesture gesture-tap">TAP</span> a row to select an item. In Stacker mode, tapping an already-selected row on the left half of the screen decreases its quantity; tapping on the right half increases it.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> the flag or globe beside an item to choose a roll, tube, or other multiple when available.</p>
+                        <p><strong class="gesture gesture-hold">HOLD</strong> a row for <strong>Auction Calc</strong> in Auction mode, or for PCGS links in Stacker mode when available. Hold the row itself, not the flag or globe.</p>
+                        <p>In <strong>Stacker</strong> mode, <em class="gesture gesture-swipe"><span class="gesture-text">RIGHT SWIPE</span><span class="gesture-arrows" aria-hidden="true">›››</span></em> a row to add its current quantity to the basket; another right swipe increases it by one. <em class="gesture gesture-swipe"><span class="gesture-arrows" aria-hidden="true">‹‹‹</span><span class="gesture-text">LEFT SWIPE</span></em> removes the whole item line from the basket.</p>
+                    </section>
+                    <section class="step" aria-labelledby="gestures-basket">
+                        <h3 id="gestures-basket">Basket</h3>
+                        <p><span class="gesture gesture-tap">TAP</span> the <strong>basket bar</strong> to open the basket. <strong class="gesture gesture-hold">HOLD</strong> the bar to clear the entire basket.</p>
+                        <p>Inside the basket, <span class="gesture gesture-tap">TAP</span> a line to return to its catalog entry. <em class="gesture gesture-swipe"><span class="gesture-text">RIGHT SWIPE</span><span class="gesture-arrows" aria-hidden="true">›››</span></em> increases its quantity by one; <em class="gesture gesture-swipe"><span class="gesture-arrows" aria-hidden="true">‹‹‹</span><span class="gesture-text">LEFT SWIPE</span></em> decreases it by one. Reducing it below one removes the line.</p>
+                    </section>
+                    <section class="step" aria-labelledby="gestures-collection">
+                        <h3 id="gestures-collection">Collection</h3>
+                        <p><span class="gesture gesture-tap">TAP</span> <strong>GSR</strong> to open Personal Collection. In the overview, tap <strong>Category totals</strong> and select a metal or category to browse its items.</p>
+                        <p><span class="gesture gesture-tap">TAP</span> the collection ratio bar to choose how the silver and gold ratio is measured.</p>
+                        <p>In an item's details, swipe right for the previous entry or left for the next. You can also use the <strong>Previous</strong> and <strong>Next</strong> buttons.</p>
+                    </section>
+                </div>
+                <aside class="note">
+                    <strong>Worth remembering</strong>
+                    <p>Holding the header or basket bar clears the basket, not your saved collection. Export a collection backup before clearing site data or changing devices.</p>
+                </aside>
+                <div class="section-links">
+                    <a href="#start-heading">Choose a walkthrough</a>
+                    <a href="./index.html">Return to the app</a>
+                </div>
+                </details>
+            </section>
+        </main>
+    </div>
+    <script src="./budget-core.js?v=1"></script>
+    <script src="./guide.js?v=2"></script>
+</body>
+</html>

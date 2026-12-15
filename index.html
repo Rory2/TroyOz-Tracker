@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="./icon-512.png">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" id="mth" content="#04070d">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=101">
+    <link rel="stylesheet" type="text/css" href="styles.css?v=103">
     <title>Troy-O'z Tracker</title>
 </head>
 
@@ -38,10 +38,10 @@
     <!--==CTRL==-->
     <div class="ctrls">
         <div class="cbox">
-            <div class="clbl">Target $ / Troy Ounce</div><input type="number" id="tgt" value="41.54" step="any" oninput="saveT();render()" onblur="nrmUsd(this)">
+            <div class="clbl">Target $ / Troy Ounce</div><input type="number" id="tgt" value="41.54" min="0" step="any" oninput="updateBudgetInput(this)" onblur="nrmUsd(this)">
         </div>
         <div class="cbox">
-            <div class="clbl act" id="shplbl" onclick="if(!lpF)togCmb()" title="Tap: Toggle Combined Shipping · Hold: Clear to $0.00"><span id="shptxt">Shipping</span><span class="lic">⇄</span></div><input type="number" id="shp" value="0.00" step="any" oninput="render();svSt()" onblur="nrmUsd(this)">
+            <div class="clbl act" id="shplbl" onclick="if(!lpF)togCmb()" title="Tap: Toggle Combined Shipping · Hold: Clear to $0.00"><span id="shptxt">Shipping</span><span class="lic">⇄</span></div><input type="number" id="shp" value="0.00" min="0" step="any" oninput="updateBudgetInput(this)" onblur="nrmUsd(this)">
         </div>
         <div class="cbox">
             <div class="clbl act" id="qtylbl" title="Hold: Reset Quantity to 1x"><span>Active Quantity</span><span class="lic">↺</span></div>
@@ -61,7 +61,7 @@
             <tr>
                 <th colspan="2">Coin / Bullion</th>
                 <th>Spec / ozt</th>
-                <th id="c3h">Max / Mkt</th>
+                <th id="c3h">Budget / Mkt</th>
             </tr>
         </thead>
         <tbody id="lst"></tbody>
@@ -78,6 +78,7 @@
             <div class="pbody" id="pnote"></div>
             <div class="pbody">Retail prices can vary widely. Market estimates use spot-based multipliers informed by observed premiums. Estimates may be preliminary or limited to certain items or conditions.</div>
         </details>
+        <a class="guide-link" href="./guide.html">User guide</a>
     </footer>
     <!--==MODAL==-->
     <div class="mbk" id="lpm" onclick="clsM(event)">
@@ -100,7 +101,8 @@
     <script src="catalog-state.js?v=95"></script>
     <script src="collection-store.js?v=75"></script>
     <script src="collection-lock.js?v=1"></script>
-    <script src="app.js?v=112"></script>
+    <script src="budget-core.js?v=1"></script>
+    <script src="app.js?v=115"></script>
     <script src="collection-ui.js?v=119"></script>
 </body>
 
