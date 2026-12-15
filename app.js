@@ -6,6 +6,7 @@
         sectionIds = Object.fromEntries(Object.entries(cat).map(([metal, sections]) => [metal, sections.map(section => section.flatMap(group => group.i.map(item => item.catalogId)))])),
         { notes } = BB.ch3,
         SK = 'bb_v43_state',
+        TARGET_OFFSETS = [-10, -7, -5, -3, -2, 0, 2, 5, 8, 10, 15, 20],
         GLB = '<svg class="glb" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="8" cy="8" r="6.2"/><ellipse cx="8" cy="8" rx="2.9" ry="6.2"/><path d="M2 8h12M3.2 4.8h9.6M3.2 11.2h9.6"/></svg>',
         ICR = '<i class="ic r"></i>',
         ICB = '<i class="ic b"></i>';
@@ -26,6 +27,8 @@
         pGsr = 3580.76 / 41.54,
         tgt = { silver: 41.54, gold: 3580.76 },
         custT = { silver: 0, gold: 0 },
+        targetOffsets = { silver: null, gold: null },
+        activeCalc = null,
         lpT = null,
         lpF = 0,
         stateBlocked = false;
@@ -37,20 +40,22 @@
     function wSt(s) { let stored = false; try { localStorage.setItem(SK, s); stored = true } catch (e) {} try { sessionStorage.setItem(SK, s); stored = true } catch (e) {} try { window.name = SK + ':' + s; stored = true } catch (e) {} return stored }
 
     function svSt() { if (stateBlocked) return false;
-        return wSt(JSON.stringify({ stateVersion: CatalogState.VERSION, curM, curS, selectedId: lKey(selI), spl, cmb, cbOn, cbPct, lotM, qtyM, bsk, tgt, custT, spot, shp: $('shp').value })) }
+        return wSt(JSON.stringify({ stateVersion: CatalogState.VERSION, curM, curS, selectedId: lKey(selI), spl, cmb, cbOn, cbPct, lotM, qtyM, bsk, tgt, custT, targetOffsets, spot, shp: $('shp').value })) }
 
     function ldSt() { let r = rSt(); if (!r) return; try {
             const migrated = CatalogState.migrate(JSON.parse(r), BB.ch2.legacyIds, catalogIndex);
             const d = migrated.state;
             if ((d.cbPct != null && (!Number.isFinite(d.cbPct) || d.cbPct < 0 || d.cbPct >= 100)) ||
                 (d.shp != null && d.shp !== '' && (!Number.isFinite(Number(d.shp)) || Number(d.shp) < 0)) ||
-                (d.tgt && ['silver', 'gold'].some(m => !Number.isFinite(d.tgt[m]) || d.tgt[m] < 0))) {
-                throw new Error('Saved budget settings contain an invalid target, shipping amount, or cash-back rate.');
+                (d.tgt && ['silver', 'gold'].some(m => !Number.isFinite(d.tgt[m]) || d.tgt[m] < 0)) ||
+                (d.targetOffsets != null && (typeof d.targetOffsets !== 'object' || Array.isArray(d.targetOffsets) ||
+                    ['silver', 'gold'].some(m => d.targetOffsets[m] !== null && !TARGET_OFFSETS.includes(d.targetOffsets[m]))))) {
+                throw new Error('Saved budget settings contain an invalid target, spot offset, shipping amount, or cash-back rate.');
             }
             stateBlocked = false;
             if (d.spot) { spot = d.spot;
                 pSpot = { ...spot };
-                pGsr = spot.gold / spot.silver } if (d.tgt) tgt = d.tgt; if (d.custT) custT = d.custT; lotM = d.lotM; qtyM = d.qtyM; bsk = d.bsk; if (typeof d.spl === 'number') spl = d.spl; if (typeof d.cmb === 'number') cmb = d.cmb; if (typeof d.cbOn === 'number') cbOn = d.cbOn; if (typeof d.cbPct === 'number') cbPct = d.cbPct; curM = d.curM; curS = d.curS; selI = catalogIndex.get(d.selectedId).i; if (d.shp != null) $('shp').value = d.shp;
+                pGsr = spot.gold / spot.silver } if (d.tgt) tgt = d.tgt; if (d.custT) custT = d.custT; targetOffsets = d.targetOffsets || { silver: null, gold: null }; lotM = d.lotM; qtyM = d.qtyM; bsk = d.bsk; if (typeof d.spl === 'number') spl = d.spl; if (typeof d.cmb === 'number') cmb = d.cmb; if (typeof d.cbOn === 'number') cbOn = d.cbOn; if (typeof d.cbPct === 'number') cbPct = d.cbPct; curM = d.curM; curS = d.curS; selI = catalogIndex.get(d.selectedId).i; if (d.shp != null) $('shp').value = d.shp;
             if (migrated.migrated && !svSt()) throw new Error('Could not save the migrated app state.');
         } catch (e) {
             stateBlocked = true;
@@ -171,6 +176,7 @@
     function saveT() { let v = parseFloat($('tgt').value);
         tgt[curM] = isNaN(v) ? 0 : v;
         custT[curM] = 1;
+        targetOffsets[curM] = null;
         svSt() }
 
     function updateBudgetInput(input) {
@@ -186,13 +192,14 @@
 
     function useSpot() { tgt[curM] = spot[curM];
         custT[curM] = 0;
+        targetOffsets[curM] = null;
         $('tgt').value = spot[curM].toFixed(2);
         syncChrome();
         render();
         svSt() }
 
     function nrmUsd(e) { let v = parseFloat(e.value);
-        e.value = (isNaN(v) ? 0 : v).toFixed(2); if (e.id === 'tgt') saveT();
+        e.value = (isNaN(v) ? 0 : v).toFixed(2);
         syncChrome();
         render();
         svSt() }
@@ -219,6 +226,7 @@
 
     function rstAll() { tgt = { silver: spot.silver, gold: spot.gold };
         custT = { silver: 0, gold: 0 };
+        targetOffsets = { silver: null, gold: null };
         $('tgt').value = spot[curM].toFixed(2);
         $('shp').value = '0.00';
         cmb = 0;
@@ -528,6 +536,7 @@
         bEl = null }
     /*==MODALS==*/
     function shwM(ttl, bdg, html) { $('lpm').classList.remove('bsk-m', 'pc-chrome');
+        activeCalc = null;
         document.documentElement.classList.remove('pc-open');
         window.getSelection()?.removeAllRanges();
         $('mtt').innerHTML = ttl;
@@ -540,6 +549,7 @@
         $('lpm').classList.add('op') }
 
     function clsM(e) { if (e && e.target !== $('lpm')) return;
+        activeCalc = null;
         $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome');
         document.documentElement.classList.remove('pc-open') }
 
@@ -571,16 +581,26 @@
         fi += ii; let it = cat[curM][curS][gi].i[ii],
             k = lKey(fi),
             tp = getLot(fi, k) * getQty(fi, k),
+            oz = it[3] * tp;
+        shwM(`${it[0]} <span class="qbdg">${tp}x</span>`, 'Auction Calc', `<div class="cboxm"><div class="crow"><span>Pure ${curM==='gold'?'Gold':'Silver'} (${tp} pc):</span><b>${oz.toFixed(4)} ozt</b></div><div class="crow"><span>Live Melt / Your Budget:</span><b id="calc-melt-budget"></b></div><div class="crow"><span>Active Shipping / CB:</span><b id="calc-shipping-cb"></b></div><input type="number" id="aprc" placeholder="Enter Listing / Bid Price ($)" step="any" oninput="refreshOpenCalc()"><div id="cres"></div></div>`);
+        activeCalc = { it, tp, metal: curM };
+        refreshOpenCalc();
+        setTimeout(() => { let el = $('aprc'); if (activeCalc && el) el.focus() }, 40) }
+
+    function refreshOpenCalc() {
+        if (!activeCalc) return;
+        const { it, tp, metal } = activeCalc,
             oz = it[3] * tp,
-            sp = spot[curM],
-            tv = parseFloat($('tgt').value) || 0,
+            sp = spot[metal],
+            tv = metal === curM ? (parseFloat($('tgt').value) || 0) : tgt[metal],
             shp = effShp(),
             cb = cbMult(),
             grossBid = oz === 0 ? (typeof it[2] === 'number' ? it[2] : 1) * tp : oz * tv,
             mb = BudgetCore.maxBid(grossBid, shp, 1 - cb);
-        shwM(`${it[0]} <span class="qbdg">${tp}x</span>`, 'Auction Calc', `<div class="cboxm"><div class="crow"><span>Pure ${curM==='gold'?'Gold':'Silver'} (${tp} pc):</span><b>${oz.toFixed(4)} ozt</b></div><div class="crow"><span>Live Melt / Your Budget:</span><b>${fUsd(oz*sp,0)} / ${bidText(mb)}</b></div><div class="crow"><span>Active Shipping / CB:</span><b>${cmb?'Combined':'Per line'} ${fExact(shp)} · ${cbOn?cbPct+'%':'Off'}</b></div><input type="number" id="aprc" placeholder="Enter Listing / Bid Price ($)" step="any" oninput="updCalc(${oz},${sp},${mb},${shp},${cb})"><div id="cres"></div></div>`);
-        setTimeout(() => { let el = $('aprc'); if (el) { el.focus();
-                updCalc(oz, sp, mb, shp, cb) } }, 40) }
+        $('calc-melt-budget').textContent = `${fUsd(oz * sp)} / ${bidText(mb)}`;
+        $('calc-shipping-cb').textContent = `${cmb ? 'Combined' : 'Per line'} ${fExact(shp)} · ${cbOn ? cbPct + '%' : 'Off'}`;
+        updCalc(oz, sp, mb, shp, cb);
+    }
 
     function updCalc(oz, sp, mb, shp, cb) {
         const el = $('cres');
@@ -607,13 +627,13 @@
         el.innerHTML = `<div class="crow"><span>Effective Net Cost / ozt:</span><b>${fExact(po)} / ozt</b></div><div class="crow"><span>vs. Live Spot (${f2(sp)}):</span><b class="${spCls}">${df >= 0 ? '+' : '−'}${fExact(Math.abs(df))} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</b></div><div class="crow"><span>vs. Your Budget (${bidText(mb)}):</span><b class="${mbCls}">${budgetResult}</b></div>`;
     }
 
-    function opnOff() { let sp = spot[curM],
-            opts = [-10, -7, -5, -3, -2, 0, 2, 5, 8, 10, 15, 20];
-        shwM(`Target Offset (${curM==='gold'?'Au':'Ag'} ${f2(sp)})`, 'Profit / Premium', `<div class="mgrid">${opts.map(p=>{let v=sp*(1+p/100),cls=p<0?'neg':(p>0?'pos':'');return`<button type="button" class="mopt ${cls}" onclick="aplOff(${p})">${p>0?'+':''}${p}%<small>${f2(v)}/ozt</small></button>`}).join('')}</div>`) }
+    function opnOff() { let sp = spot[curM];
+        shwM(`Target Offset (${curM==='gold'?'Au':'Ag'} ${f2(sp)})`, 'Target vs. Spot', `<div class="mgrid">${TARGET_OFFSETS.map(p=>{let v=sp*(1+p/100),cls=p<0?'neg':(p>0?'pos':''),selected=p===targetOffsets[curM] || (p===0 && targetOffsets[curM]===null && !custT[curM]);return`<button type="button" class="mopt ${cls}${selected?' on':''}" aria-pressed="${selected}" onclick="aplOff(${p})">${p>0?'+':''}${p}%<small>${f2(v)}/ozt</small></button>`}).join('')}</div>`) }
 
     function aplOff(p) { let v = spot[curM] * (1 + p / 100);
         tgt[curM] = +v.toFixed(2);
         custT[curM] = p === 0 ? 0 : 1;
+        targetOffsets[curM] = p === 0 ? null : p;
         $('tgt').value = tgt[curM].toFixed(2);
         clsM();
         syncChrome();
@@ -694,15 +714,22 @@
                 e.classList.add('gs') } else if (g > pGsr + .001) { e.classList.remove('gs');
                 e.classList.add('gg') } pGsr = g } } async function syncSpot() { let b = $('sbtn');
         b.firstElementChild.innerText = '...'; try { let [ra, rg] = await Promise.all([fetch('https://api.gold-api.com/price/XAG'), fetch('https://api.gold-api.com/price/XAU')]); if (ra.ok && rg.ok) { let da = await ra.json(),
-                    dg = await rg.json(); if (da.price) { let n = parseFloat(da.price);
+                    dg = await rg.json(), previousSpot = { ...spot }; if (da.price) { let n = parseFloat(da.price);
                     uDot('dag', n, pSpot.silver);
                     pSpot.silver = spot.silver = n } if (dg.price) { let n = parseFloat(dg.price);
                     uDot('dau', n, pSpot.gold);
                     pSpot.gold = spot.gold = n } $('sag').innerText = f2(spot.silver);
                 $('sau').innerText = f2(spot.gold);
-                uGsr(); if (!custT.silver) tgt.silver = spot.silver; if (!custT.gold) tgt.gold = spot.gold; if (!custT[curM]) $('tgt').value = tgt[curM].toFixed(2);
+                uGsr(); ['silver', 'gold'].forEach(m => {
+                    if (targetOffsets[m] !== null) tgt[m] = +(spot[m] * (1 + targetOffsets[m] / 100)).toFixed(2);
+                    else if (!custT[m]) tgt[m] = spot[m];
+                });
+                if (targetOffsets[curM] !== null || !custT[curM]) $('tgt').value = tgt[curM].toFixed(2);
                 syncChrome();
                 render();
+                refreshOpenCalc();
+                if ($('lpm').classList.contains('bsk-m') &&
+                    (spot.silver !== previousSpot.silver || spot.gold !== previousSpot.gold)) opnBsk();
                 svSt();
                 window.dispatchEvent(new Event('collection-spot-updated')) } else throw 0 } catch (e) {
             ['dag', 'dau'].forEach(id => { $(id).classList.remove('dn');

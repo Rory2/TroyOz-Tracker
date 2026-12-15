@@ -52,7 +52,7 @@ Budget Bid is the maximum item price before shipping that keeps the invoice's es
 Run the dependency-free valuation and backup-schema tests with:
 
 ```bash
-node --test tests/budget-core.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
+node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
 ```
 
 ---
@@ -63,7 +63,7 @@ node --test tests/budget-core.test.js tests/collection-core.test.js tests/catalo
 | :--- | :--- | :--- | :--- |
 | **Hallmark Logo (`TROY-O'Z TRACKER`)** | Toggle `AUCTION` ↔ `STACK` mode | Reset all fields & defaults | — |
 | **Spot Readout (`Ag` / `Au`)** | Refresh live spot feed | Open 12m TradingView chart | — |
-| **`Use Spot ±%` Pill** | Snap target back to `0%` spot | Open `-10%` to `+20%` offset grid | — |
+| **`Use Spot ±%` Pill** | Set target to spot | Choose a `-10%` to `+20%` target that follows spot updates | — |
 | **Cash Back (`1.5% CB`)** | Toggle cashback discount on/off | Select `1%–5%` cashback rate | — |
 | **`Shipping ⇄` Label** | Flip Per-Item ↔ Combined shipping | — | — |
 | **Coin / Bar Row** | Select item; in Stacker mode, tap the selected row to adjust quantity | **Auction:** Grade Ask (`Auction Calc`)<br>**Stacker:** Open PCGS Coin Guide, where available | **Stacker:** Add or remove item from Basket |
