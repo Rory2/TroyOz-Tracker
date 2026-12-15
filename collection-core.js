@@ -402,14 +402,14 @@
   }
 
   function validateEntry(entry) {
-    if (!isObject(entry)) throw new TypeError('Collection entry must be an object.');
-    if (typeof entry.id !== 'string' || !entry.id.trim()) throw new TypeError('Collection entry is missing its ID.');
-    if (typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 200) throw new TypeError('Collection entry has an invalid name.');
-    if (entry.metal !== 'silver' && entry.metal !== 'gold') throw new TypeError('Collection entry has an invalid metal.');
-    if (!FORMS.includes(entry.form)) throw new TypeError('Collection entry has an invalid form.');
-    if (!Number.isSafeInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 1000000) throw new TypeError('Collection quantity must be a positive whole number no greater than 1,000,000.');
+    if (!isObject(entry)) throw new TypeError('Vault entry must be an object.');
+    if (typeof entry.id !== 'string' || !entry.id.trim()) throw new TypeError('Vault entry is missing its ID.');
+    if (typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 200) throw new TypeError('Vault entry has an invalid name.');
+    if (entry.metal !== 'silver' && entry.metal !== 'gold') throw new TypeError('Vault entry has an invalid metal.');
+    if (!FORMS.includes(entry.form)) throw new TypeError('Vault entry has an invalid form.');
+    if (!Number.isSafeInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 1000000) throw new TypeError('Vault quantity must be a positive whole number no greater than 1,000,000.');
     if (!Number.isSafeInteger(entry.unitsPerPackage) || entry.unitsPerPackage < 1 || entry.unitsPerPackage > 1000000) throw new TypeError('Units per package must be a positive whole number no greater than 1,000,000.');
-    if (entry.quantity * entry.unitsPerPackage > 1000000000) throw new RangeError('Collection entry exceeds the supported item count.');
+    if (entry.quantity * entry.unitsPerPackage > 1000000000) throw new RangeError('Vault entry exceeds the supported item count.');
     if (!isFiniteNonNegative(entry.fineOztPerPiece)) throw new TypeError('Fine ounces per piece must be a non-negative number.');
     if (entry.fineness != null && (!isFiniteNonNegative(entry.fineness) || entry.fineness === 0 || entry.fineness > 1)) {
       throw new TypeError('Fineness must be blank or a value greater than 0 and no greater than 1.');
@@ -434,28 +434,28 @@
       throw new TypeError('Custom retail premiums must both be provided, at least -100%, and ordered low to high.');
     }
     if (typeof entry.sealed !== 'boolean') throw new TypeError('Sealed status must be true or false.');
-    if (!PACKAGE_CONDITIONS.includes(entry.packageCondition)) throw new TypeError('Collection entry has an invalid package condition.');
+    if (!PACKAGE_CONDITIONS.includes(entry.packageCondition)) throw new TypeError('Vault entry has an invalid package condition.');
     if (entry.form === 'loose' && (entry.sealed || entry.packageCondition !== 'unknown')) throw new TypeError('Loose items cannot have package sealing details.');
     if (typeof entry.purchaseDate !== 'string' || (entry.purchaseDate && !/^\d{4}-\d{2}-\d{2}$/.test(entry.purchaseDate))) {
       throw new TypeError('Purchase date must use YYYY-MM-DD format.');
     }
-    if (typeof entry.createdAt !== 'string' || !Number.isFinite(Date.parse(entry.createdAt))) throw new TypeError('Collection entry has an invalid creation date.');
-    if (typeof entry.updatedAt !== 'string' || !Number.isFinite(Date.parse(entry.updatedAt))) throw new TypeError('Collection entry has an invalid update date.');
-    if (entry.batchId !== null && (typeof entry.batchId !== 'string' || !entry.batchId.trim())) throw new TypeError('Collection entry has an invalid batch ID.');
-    if (entry.catalogItemId !== null && (typeof entry.catalogItemId !== 'string' || entry.catalogItemId.length > 200)) throw new TypeError('Collection entry has an invalid catalog item ID.');
-    if (typeof entry.category !== 'string' || entry.category.length > 160) throw new TypeError('Collection entry has an invalid category.');
+    if (typeof entry.createdAt !== 'string' || !Number.isFinite(Date.parse(entry.createdAt))) throw new TypeError('Vault entry has an invalid creation date.');
+    if (typeof entry.updatedAt !== 'string' || !Number.isFinite(Date.parse(entry.updatedAt))) throw new TypeError('Vault entry has an invalid update date.');
+    if (entry.batchId !== null && (typeof entry.batchId !== 'string' || !entry.batchId.trim())) throw new TypeError('Vault entry has an invalid batch ID.');
+    if (entry.catalogItemId !== null && (typeof entry.catalogItemId !== 'string' || entry.catalogItemId.length > 200)) throw new TypeError('Vault entry has an invalid catalog item ID.');
+    if (typeof entry.category !== 'string' || entry.category.length > 160) throw new TypeError('Vault entry has an invalid category.');
     ['type', 'variant'].forEach((field) => {
       if (entry[field] != null && (typeof entry[field] !== 'string' || entry[field].length > 160)) {
-        throw new TypeError(`Collection entry has an invalid ${field}.`);
+        throw new TypeError(`Vault entry has an invalid ${field}.`);
       }
     });
     ['issuer', 'serial', 'toning'].forEach((field) => {
       if (entry[field] != null && (typeof entry[field] !== 'string' || entry[field].length > 160)) {
-        throw new TypeError(`Collection entry has invalid ${field} details.`);
+        throw new TypeError(`Vault entry has invalid ${field} details.`);
       }
     });
-    if (typeof entry.condition !== 'string' || entry.condition.length > 100) throw new TypeError('Collection entry has an invalid condition.');
-    if (typeof entry.description !== 'string' || entry.description.length > 2000) throw new TypeError('Collection entry has an invalid description.');
+    if (typeof entry.condition !== 'string' || entry.condition.length > 100) throw new TypeError('Vault entry has an invalid condition.');
+    if (typeof entry.description !== 'string' || entry.description.length > 2000) throw new TypeError('Vault entry has an invalid description.');
     if (entry.collectorValueSource !== null && (typeof entry.collectorValueSource !== 'string' || entry.collectorValueSource.length > 160)) {
       throw new TypeError('Collector value source is too long.');
     }
@@ -905,7 +905,7 @@
       const retail = retailEstimate(entry, melt, itemCount);
       const retailValue = retail ? retail.low / 2 + retail.high / 2 : null;
       if (![fineOzt, melt, cost, retailValue === null ? 0 : retailValue, retail ? retail.low : 0, retail ? retail.high : 0].every(Number.isFinite)) {
-        throw new RangeError('Collection valuation exceeds the supported numeric range.');
+        throw new RangeError('Vault valuation exceeds the supported numeric range.');
       }
       const group = collectionGroup(entry);
       const summary = totals[group];
@@ -965,7 +965,7 @@
       return sum;
     }, { fineOzt: 0, melt: 0, cost: 0, retailValue: 0, retailLow: 0, retailHigh: 0, retailEntries: 0, automaticRetailEntries: 0, entries: 0, pieces: 0 });
     if (![combined.retailValue, combined.retailLow, combined.retailHigh].every(Number.isFinite)) {
-      throw new RangeError('Collection valuation exceeds the supported numeric range.');
+      throw new RangeError('Vault valuation exceeds the supported numeric range.');
     }
     const serializedBreakdown = {
       silver: Array.from(breakdown.silver.values()).sort((a, b) => a.label.localeCompare(b.label)).map((node) => serializeBreakdownNode(node, 'Unclassified items')),
@@ -976,8 +976,8 @@
   }
 
   function matchesCollectionFilter(entry, filter) {
-    if (!isObject(entry)) throw new TypeError('Collection entry must be an object.');
-    if (!isObject(filter)) throw new TypeError('Collection filter must be an object.');
+    if (!isObject(entry)) throw new TypeError('Vault entry must be an object.');
+    if (!isObject(filter)) throw new TypeError('Vault filter must be an object.');
     if (collectionGroup(entry) !== filter.metal) return false;
     const category = typeof entry.category === 'string' ? canonicalCategory(entry.category.trim(), entry.metal) || 'Uncategorized' : 'Uncategorized';
     const name = typeof entry.name === 'string' ? entry.name.trim() : '';
@@ -991,10 +991,10 @@
 
   function validateBackup(backup) {
     if (!isObject(backup) || backup.format !== FORMAT || backup.version !== VERSION) {
-      throw new TypeError('Unsupported collection backup format or version.');
+      throw new TypeError('Unsupported Vault backup format or version.');
     }
     if (!Array.isArray(backup.entries) || !Array.isArray(backup.batches)) throw new TypeError('Backup must include entries and batches arrays.');
-    if (backup.entries.length > 10000 || backup.batches.length > 10000) throw new RangeError('Backup exceeds the supported collection size.');
+    if (backup.entries.length > 10000 || backup.batches.length > 10000) throw new RangeError('Backup exceeds the supported Vault size.');
     const entries = backup.entries.map((entry) => validateEntry(entry));
     const batches = backup.batches.map((batch) => {
       if (!isObject(batch) || typeof batch.id !== 'string' || !batch.id.trim() || typeof batch.createdAt !== 'string' || !Number.isFinite(Date.parse(batch.createdAt)) || !Array.isArray(batch.entryIds) || batch.entryIds.some((id) => typeof id !== 'string')) {

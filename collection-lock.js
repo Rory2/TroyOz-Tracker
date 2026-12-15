@@ -11,7 +11,7 @@
   }
 
   function decode(value) {
-    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('The saved collection passkey is invalid.');
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('The saved Vault passkey is invalid.');
     const text = root.atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
     return Uint8Array.from(text, (character) => character.charCodeAt(0));
   }
@@ -21,7 +21,7 @@
     if (value === null) return null;
     const record = JSON.parse(value);
     if (!record || record.version !== 1 || typeof record.id !== 'string' || typeof record.publicKey !== 'string') {
-      throw new Error('The saved collection passkey is invalid.');
+      throw new Error('The saved Vault passkey is invalid.');
     }
     return record;
   }
@@ -69,13 +69,13 @@
 
   async function register() {
     assertAvailable();
-    if (saved()) throw new Error('A collection passkey is already set up on this device.');
+    if (saved()) throw new Error('A Vault passkey is already set up on this device.');
     const nonce = challenge();
     const userId = challenge();
     const credential = await root.navigator.credentials.create({ publicKey: {
       challenge: nonce,
       rp: { id: root.location.hostname, name: "Troy-O'z Tracker" },
-      user: { id: userId, name: 'collection', displayName: 'Personal Collection' },
+      user: { id: userId, name: 'collection', displayName: 'Vault' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
       attestation: 'none',
@@ -98,7 +98,7 @@
   async function verify() {
     assertAvailable();
     const record = saved();
-    if (!record) throw new Error('No collection passkey is set up on this device.');
+    if (!record) throw new Error('No Vault passkey is set up on this device.');
     const nonce = challenge();
     const credential = await root.navigator.credentials.get({ publicKey: {
       challenge: nonce,

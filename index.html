@@ -11,19 +11,19 @@
     <link rel="apple-touch-icon" href="./icon-512.png">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" id="mth" content="#04070d">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=103">
+    <link rel="stylesheet" type="text/css" href="styles.css?v=104">
     <title>Troy-O'z Tracker</title>
 </head>
 
 <body id="app">
     <!--==HDR==-->
     <header class="hdr">
-        <div class="gsr" role="button" tabindex="0" aria-label="Open personal collection" title="Tap or hold to open your personal collection"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
+        <div class="gsr" role="button" tabindex="0" aria-label="Open Vault" title="Tap or hold to open Vault"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
         <div class="tw" id="tw" onclick="if(!lpF)togSplit()">
             <h1 class="ttl">Troy-O'z Tracker</h1>
             <div class="tul"></div>
         </div>
-        <div class="cbp" id="cbp" onclick="if(!lpF)togCB()" title="Tap: Toggle Cash Back · Hold: Change %"><span class="cbd"></span><span id="cbl">1.5% CB</span></div>
+        <button type="button" class="vault" id="vault" aria-label="Open Vault">Vault</button>
     </header>
     <!--==SPOT==-->
     <div class="sbar">
@@ -36,6 +36,7 @@
     <!--==TABS==-->
     <div class="mtabs"><button id="tsil" class="as" onclick="setM('silver')">SILVER</button><button id="tgld" onclick="setM('gold')">GOLD</button></div>
     <!--==CTRL==-->
+    <div class="catalog-controls">
     <div class="ctrls">
         <div class="cbox">
             <div class="clbl">Target $ / Troy Ounce</div><input type="number" id="tgt" value="41.54" min="0" step="any" oninput="updateBudgetInput(this)" onblur="nrmUsd(this)">
@@ -50,6 +51,7 @@
     </div>
     <!--==LIST==-->
     <div class="stabs"><button id="sub0" class="on" onclick="setS(0)">U.S. & World Coins</button><button id="sub1" class="on" onclick="setS(1)">Fractional & Bars</button></div>
+    </div>
     <table class="ltbl">
         <colgroup>
             <col style="width:20px">
@@ -97,13 +99,13 @@
         <button id="instCls" type="button" aria-label="Close">✕</button>
     </div>
     <script src="bb-database.js?v=119"></script>
-    <script src="collection-core.js?v=120"></script>
+    <script src="collection-core.js?v=121"></script>
     <script src="catalog-state.js?v=95"></script>
-    <script src="collection-store.js?v=75"></script>
-    <script src="collection-lock.js?v=1"></script>
-    <script src="budget-core.js?v=1"></script>
-    <script src="app.js?v=116"></script>
-    <script src="collection-ui.js?v=119"></script>
+    <script src="collection-store.js?v=76"></script>
+    <script src="collection-lock.js?v=2"></script>
+    <script src="budget-core.js?v=2"></script>
+    <script src="app.js?v=117"></script>
+    <script src="collection-ui.js?v=120"></script>
 </body>
 
 </html>

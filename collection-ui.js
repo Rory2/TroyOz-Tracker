@@ -188,7 +188,7 @@
   }
 
   function ensureWorker() {
-    if (!root.Worker) throw new Error('Web Workers are unavailable; collection valuation cannot run.');
+    if (!root.Worker) throw new Error('Web Workers are unavailable; Vault valuation cannot run.');
     if (worker) return worker;
     worker = new root.Worker('./collection-worker.js');
     worker.addEventListener('message', (event) => {
@@ -199,7 +199,7 @@
       else request.resolve(event.data.result);
     });
     worker.addEventListener('error', (event) => {
-      const error = new Error(event.message || 'The collection valuation worker could not start. Check that the app is available and retry; your saved collection has not been changed.');
+      const error = new Error(event.message || 'The Vault valuation worker could not start. Check that the app is available and retry; your saved Vault has not been changed.');
       pendingRequests.forEach((request) => request.reject(error));
       pendingRequests.clear();
       worker.terminate();
@@ -232,11 +232,11 @@
       detailTransition = null;
     }
     const modal = document.getElementById('lpm');
-    const collectionTitle = title === 'Personal Collection';
+    const collectionTitle = title === 'Vault';
     const shapes = collectionTitle && badge !== 'Loading' && badge !== 'Storage error'
       ? ['round', 'bar'].filter((shape) => entries.some((entry) => root.getCollectionItemShapes(entry).includes(shape))) : [];
     const heading = collectionTitle
-      ? `<span class="pc-item-heading"><span class="pc-item-icons pc-collection-icons" aria-hidden="true"><svg class="pc-person-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="4.5" r="3"></circle><path d="M2 14c0-3.1 2.7-5 6-5s6 1.9 6 5v1H2z"></path></svg>${root.renderCollectionShapes(shapes)}</span><span>Personal Collection</span></span>`
+      ? `<span class="pc-item-heading"><span class="pc-item-icons pc-collection-icons" aria-hidden="true"><svg class="pc-person-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="4.5" r="3"></circle><path d="M2 14c0-3.1 2.7-5 6-5s6 1.9 6 5v1H2z"></path></svg>${root.renderCollectionShapes(shapes)}</span><span>Vault</span></span>`
       : title;
     const changingView = !modal.classList.contains('op') || !modal.classList.contains('pc-chrome')
       || document.getElementById('mtt').innerHTML !== heading;
@@ -260,9 +260,9 @@
   }
 
   function lockScreen(message) {
-    root.shwM('Personal Collection', 'Locked', `<div class="pc-lock"><p class="pc-note">Unlock with your device passkey to view your collection.</p>
+    root.shwM('Vault', 'Locked', `<div class="pc-lock"><p class="pc-note">Unlock with your device passkey to view your Vault.</p>
       ${message ? errorHtml(message) : ''}
-      <div class="pc-actions"><button type="button" data-pc-action="unlock">Unlock collection</button></div></div>`);
+      <div class="pc-actions"><button type="button" data-pc-action="unlock">Unlock Vault</button></div></div>`);
     document.getElementById('lpm').classList.add('pc-chrome');
     document.documentElement.classList.add('pc-open');
   }
@@ -295,7 +295,7 @@
 
   function requireCollectionUnlock(action) {
     if (lockStateError) {
-      root.shwM('Personal Collection', 'Passkey error', `${errorHtml(lockStateError)}<p class="pc-note">The collection has not been changed.</p>`);
+      root.shwM('Vault', 'Passkey error', `${errorHtml(lockStateError)}<p class="pc-note">The Vault has not been changed.</p>`);
       return true;
     }
     if (!lockEnabled || Date.now() < unlockedUntil) return false;
@@ -484,14 +484,14 @@
       ['pieces', 'Owned piece count']
     ];
     return `<div class="pc-ratio">
-      <button type="button" class="pc-ratio-trigger" data-pc-ratio-trigger aria-expanded="false" aria-controls="pc-ratio-options" aria-label="Change collection ratio, currently ${escapeHtml(ratioLabel)}">
+      <button type="button" class="pc-ratio-trigger" data-pc-ratio-trigger aria-expanded="false" aria-controls="pc-ratio-options" aria-label="Change Vault ratio, currently ${escapeHtml(ratioLabel)}">
         <span class="pc-ratio-heading"><span>${escapeHtml(ratioLabel)}</span><span class="pc-ratio-caret" aria-hidden="true">⌄</span></span>
         <span class="pc-ratio-labels"><span>Silver ${silverPercent.toFixed(1)}%</span><span>Gold ${goldPercent.toFixed(1)}%</span></span>
         <span class="pc-ratio-bar" aria-hidden="true">
         <span class="pc-ratio-silver" style="width:${silverPercent.toFixed(2)}%"></span><span class="pc-ratio-gold" style="width:${goldPercent.toFixed(2)}%"></span>
         </span>
       </button>
-      <div class="pc-ratio-options" id="pc-ratio-options" role="group" aria-label="Collection ratio options" hidden>
+      <div class="pc-ratio-options" id="pc-ratio-options" role="group" aria-label="Vault ratio options" hidden>
         ${ratioOptions.map(([value, label]) => `<button type="button" class="pc-ratio-option" data-pc-ratio-option="${value}" aria-pressed="${value === ratioBasis}">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>`;
@@ -532,19 +532,19 @@
       result = await calculateInWorker();
     } catch (error) {
       valuationRows = new Map();
-      show('Personal Collection', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}`);
+      show('Vault', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}`);
       return;
     }
     valuationRows = new Map(result.rows.map((row) => [row.id, row]));
     breakdownPanelId = 0;
-    show('Personal Collection', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}
+    show('Vault', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}
       ${ratioMarkup(result)}${categoryMarkup(result)}${entryResultsMarkup()}
       <div class="pc-actions"><button type="button" data-pc-action="add-custom">Add custom item</button></div>
       <input class="pc-file" type="file" accept="application/json,.json" data-pc-import>
       <p class="pc-note">Retail prices can vary widely. Market estimates use spot-based multipliers informed by observed premiums. They are not appraisals or resale guarantees; some are below melt. Choose the correct category, type, variant, weight and condition; gold assay bars require Original packaging. Manual values override estimates; totals exclude unvalued items. Ratios exclude Other; retail uses range midpoints. Melt is precious-metal value at the last available spot. Checked basket lines are removed after they are saved.</p>
       <div class="pc-backup-actions"><button type="button" data-pc-action="select-import">Import</button><button type="button" data-pc-action="export">Export</button></div>
       <div class="pc-actions"><button type="button" data-pc-action="${lockEnabled ? 'disable-lock' : 'enable-lock'}">${lockEnabled ? 'Disable device lock' : 'Enable device lock'}</button></div>
-      <p class="pc-note">Device lock uses a passkey and does not encrypt the collection. Export a backup before enabling it.</p><div data-pc-lock-status role="status"></div>`);
+      <p class="pc-note">Device lock uses a passkey and does not encrypt the Vault. Export a backup before enabling it.</p><div data-pc-lock-status role="status"></div>`);
     syncCategoryOrder();
   }
 
@@ -641,11 +641,11 @@
     collectionFilter = null;
     categoryExpanded = false;
     ratioBasis = 'melt';
-    show('Personal Collection', 'Loading', '<div class="pc-loading">Loading your local collection…</div>');
+    show('Vault', 'Loading', '<div class="pc-loading">Loading your local Vault…</div>');
     try {
       await renderOverview();
     } catch (error) {
-      show('Personal Collection', 'Storage error', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Try again</button></div>`);
+      show('Vault', 'Storage error', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Try again</button></div>`);
     }
   }
 
@@ -899,21 +899,21 @@
   function showRecordForm(items, existing, mode) {
     const source = existing ? [existing] : items;
     if (!source.length) {
-      show('Record as Owned', 'Basket empty', '<div class="pc-empty">Add catalog items to the basket before recording a purchase.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>');
+      show('Record as Owned', 'Basket empty', '<div class="pc-empty">Add catalog items to the basket before recording a purchase.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
       return;
     }
     const customWeight = mode === 'custom' || (!!existing && !existing.catalogItemId);
     const itemMarkup = source.map((item, index) => ownedItemForm(item, index, existing, mode)).join('');
     const formMode = existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
-    const title = existing ? 'Edit Collection Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
+    const title = existing ? 'Edit Vault Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
     const note = existing ? 'Edit the owned item record.' : mode === 'custom'
       ? 'Enter the item details and purchase cost.'
-      : 'Confirm actual quantities and per-unit costs. Checked lines are removed from the basket only after the collection save succeeds.';
+      : 'Confirm actual quantities and per-unit costs. Checked lines are removed from the basket only after the Vault save succeeds.';
     show(title, `${source.length} item${source.length === 1 ? '' : 's'}`, `<form class="pc-record-form${formMode === 'custom' ? ' pc-custom-form' : ''}" data-pc-form="${formMode}" data-pc-custom-weight="${customWeight}" data-entry-id="${escapeHtml(existing ? existing.id : '')}">
       ${formMode === 'custom' ? '' : `<div class="pc-actions"><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>← Back</button></div>`}
       <div class="pc-note">${note}</div>
       ${itemMarkup}<div class="pc-error" data-pc-error hidden></div>
-      <div class="pc-actions"><button type="submit">${existing ? 'Save changes' : mode === 'custom' ? 'Add to collection' : 'Save to collection'}</button><button type="button" data-pc-action="back">Cancel</button></div>
+      <div class="pc-actions"><button type="submit">${existing ? 'Save changes' : mode === 'custom' ? 'Add to Vault' : 'Save to Vault'}</button><button type="button" data-pc-action="back">Cancel</button></div>
     </form>`);
     if (formMode === 'custom') document.querySelector('#lpm .mcls').hidden = true;
     document.querySelectorAll('[data-pc-form] .pc-record-item').forEach(updateRetailPreview);
@@ -1090,7 +1090,7 @@
       message.textContent = error.message || String(error);
       message.hidden = false;
     } else {
-      show('Collection error', 'Could not save', errorHtml(error));
+      show('Vault error', 'Could not save', errorHtml(error));
     }
   }
 
@@ -1110,7 +1110,7 @@
       let basketRemovalNotice = '';
       if (form.dataset.pcForm === 'edit') {
         const existing = entries.find((entry) => entry.id === form.dataset.entryId);
-        if (!existing) throw new Error('This collection entry no longer exists.');
+        if (!existing) throw new Error('This Vault entry no longer exists.');
         const updated = readEntryFromForm(form, 0, existing, existing.batchId, now);
         await store.saveEntry(updated);
       } else if (form.dataset.pcForm === 'custom') {
@@ -1130,16 +1130,16 @@
         await store.saveBatch(createdEntries, { id: batchId, createdAt: now, entryIds: createdEntries.map((entry) => entry.id) });
         try {
           if (!root.removeBasketCollectionItems(selectedItems.map(({ item }) => item.basketKey))) {
-            basketRemovalNotice = 'The collection was saved, but the selected basket lines could not be persisted as removed. They remain in the basket.';
+            basketRemovalNotice = 'The Vault was saved, but the selected basket lines could not be persisted as removed. They remain in the basket.';
           }
         } catch (error) {
-          basketRemovalNotice = `The collection was saved, but the basket lines could not be removed: ${error.message || error}`;
+          basketRemovalNotice = `The Vault was saved, but the basket lines could not be removed: ${error.message || error}`;
         }
       }
       pendingBasket = [];
       await renderOverview();
       if (basketRemovalNotice) {
-        show('Collection saved', 'Basket not cleared', `<p class="pc-note" role="status">${escapeHtml(basketRemovalNotice)}</p><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+        show('Vault saved', 'Basket not cleared', `<p class="pc-note" role="status">${escapeHtml(basketRemovalNotice)}</p><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
       }
     } catch (error) {
       showFormError(form, error);
@@ -1211,14 +1211,14 @@
   async function openEntry(id) {
     const entry = entries.find((item) => item.id === id);
     if (!entry) {
-      show('Collection entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>');
+      show('Vault entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
       return;
     }
     const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
     const title = `<span class="pc-item-heading ${metalClass}"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.getCollectionItemIcons(entry)}</span><span>${escapeHtml(entry.name)}</span></span>`;
     const badge = `${entry.metal} · ${formName(entry.form)}`;
     show(title, badge, detailsMarkup(entry, valuationRows.get(id) || null));
-    document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to collection');
+    document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to Vault');
     document.querySelector('#lpm .mcrd').scrollTop = 0;
     const detail = modalContent.querySelector('[data-pc-detail]');
     try {
@@ -1237,7 +1237,7 @@
   function showBatch(batchId) {
     const batch = batches.find((item) => item.id === batchId);
     const members = batch ? batch.entryIds.map((id) => entries.find((entry) => entry.id === id)).filter(Boolean) : [];
-    show('Entries added at the same time', `${members.length} entries`, `${members.length ? members.map(entryCard).join('') : '<div class="pc-empty">No entries remain in this batch.</div>'}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    show('Entries added at the same time', `${members.length} entries`, `${members.length ? members.map(entryCard).join('') : '<div class="pc-empty">No entries remain in this batch.</div>'}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
   }
 
   async function exportBackup() {
@@ -1253,16 +1253,16 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `personal-collection-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `vault-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    show('Collection backup', 'Export complete', `<div class="pc-empty">Exported ${data.entries.length} ${data.entries.length === 1 ? 'entry' : 'entries'} as version ${core.VERSION} JSON.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+    show('Vault backup', 'Export complete', `<div class="pc-empty">Exported ${data.entries.length} ${data.entries.length === 1 ? 'entry' : 'entries'} as version ${core.VERSION} JSON.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
   }
 
   function showImportOptions(backup) {
     importedBackup = backup;
-    show('Import collection backup', `${backup.entries.length} entries`, `<div class="pc-note">Choose how to apply the validated backup. Merge adds only entries with new IDs; existing IDs are kept. Replace removes the current collection and restores this backup.</div>
-      <div class="pc-actions"><button type="button" data-pc-action="merge">Merge new entries</button><button type="button" class="pc-danger" data-pc-action="replace">Replace collection</button><button type="button" data-pc-action="back">Cancel</button></div>`);
+    show('Import Vault backup', `${backup.entries.length} entries`, `<div class="pc-note">Choose how to apply the validated backup. Merge adds only entries with new IDs; existing IDs are kept. Replace removes the current Vault and restores this backup.</div>
+      <div class="pc-actions"><button type="button" data-pc-action="merge">Merge new entries</button><button type="button" class="pc-danger" data-pc-action="replace">Replace Vault</button><button type="button" data-pc-action="back">Cancel</button></div>`);
   }
 
   async function importFromFile(input) {
@@ -1275,13 +1275,13 @@
       const backup = core.validateBackup(parsed);
       showImportOptions(backup);
     } catch (error) {
-      show('Import collection backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+      show('Import Vault backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
     }
   }
 
   async function applyImport(mode) {
     if (!importedBackup) throw new Error('Choose a valid backup file first.');
-    if (mode === 'replace' && !root.confirm('Replace the entire local collection with this backup? This cannot be undone.')) return;
+    if (mode === 'replace' && !root.confirm('Replace the entire local Vault with this backup? This cannot be undone.')) return;
     try {
       const result = await store.importBackup(importedBackup, mode);
       importedBackup = null;
@@ -1289,19 +1289,19 @@
       const addedLabel = `${result.added} ${result.added === 1 ? 'entry' : 'entries'} added`;
       const skippedLabel = result.skipped ? `; ${result.skipped} duplicate ID${result.skipped === 1 ? '' : 's'} kept from this device` : '';
       const totalLabel = `${result.total} entr${result.total === 1 ? 'y' : 'ies'}`;
-      show('Import complete', mode === 'replace' ? 'Collection replaced' : 'Merged', `<div class="pc-empty">${addedLabel}${skippedLabel}. Collection now contains ${totalLabel}.</div><div class="pc-actions"><button type="button" data-pc-action="back">View collection</button></div>`);
+      show('Import complete', mode === 'replace' ? 'Vault replaced' : 'Merged', `<div class="pc-empty">${addedLabel}${skippedLabel}. Vault now contains ${totalLabel}.</div><div class="pc-actions"><button type="button" data-pc-action="back">View Vault</button></div>`);
     } catch (error) {
-      show('Import collection backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+      show('Import Vault backup', 'Import failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
     }
   }
 
   async function deleteEntry(id) {
-    if (!root.confirm('Delete this collection entry?')) return;
+    if (!root.confirm('Delete this Vault entry?')) return;
     try {
       await store.deleteEntry(id);
       await renderOverview();
     } catch (error) {
-      show('Delete collection entry', 'Delete failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+      show('Delete Vault entry', 'Delete failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
     }
   }
 
@@ -1420,7 +1420,7 @@
         return;
       }
       const options = document.getElementById(ratioTrigger.getAttribute('aria-controls'));
-      if (!options) throw new Error('The collection ratio options are unavailable.');
+      if (!options) throw new Error('The Vault ratio options are unavailable.');
       const expanded = ratioTrigger.getAttribute('aria-expanded') === 'true';
       ratioTrigger.setAttribute('aria-expanded', String(!expanded));
       options.hidden = expanded;
@@ -1429,9 +1429,9 @@
     const ratioOption = event.target.closest('[data-pc-ratio-option]');
     if (ratioOption) {
       const nextBasis = ratioOption.dataset.pcRatioOption;
-      if (!['melt', 'fineOzt', 'retail', 'pieces'].includes(nextBasis)) throw new Error('The selected collection ratio is invalid.');
+      if (!['melt', 'fineOzt', 'retail', 'pieces'].includes(nextBasis)) throw new Error('The selected Vault ratio is invalid.');
       ratioBasis = nextBasis;
-      return renderOverview().catch((error) => show('Personal Collection', 'Valuation failed', errorHtml(error)));
+      return renderOverview().catch((error) => show('Vault', 'Valuation failed', errorHtml(error)));
     }
     const categoryToggle = event.target.closest('[data-pc-category-toggle]');
     if (categoryToggle) {
@@ -1493,10 +1493,10 @@
       updateCollectionFilterView();
       return;
     }
-    if (action === 'back') return renderOverview().catch((error) => show('Personal Collection', 'Storage error', errorHtml(error)));
+    if (action === 'back') return renderOverview().catch((error) => show('Vault', 'Storage error', errorHtml(error)));
     if (action === 'retry') return openPersonalCollection();
     if (action === 'export') {
-      try { await exportBackup(); } catch (error) { show('Collection backup', 'Export failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`); }
+      try { await exportBackup(); } catch (error) { show('Vault backup', 'Export failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`); }
       return;
     }
     if (action === 'select-import') {
@@ -1701,9 +1701,9 @@
   document.querySelector('#lpm .mcls').addEventListener('click', (event) => {
     if (!document.getElementById('lpm').classList.contains('pc-chrome') || !modalContent.querySelector('[data-pc-detail]')) return;
     event.stopImmediatePropagation();
-    renderOverview().catch((error) => show('Personal Collection', 'Storage error', errorHtml(error)));
+    renderOverview().catch((error) => show('Vault', 'Storage error', errorHtml(error)));
   }, true);
-  modalContent.addEventListener('click', (event) => { onClick(event).catch((error) => show('Personal Collection', 'Action failed', errorHtml(error))); });
+  modalContent.addEventListener('click', (event) => { onClick(event).catch((error) => show('Vault', 'Action failed', errorHtml(error))); });
   let detailSwipe = null;
   modalContent.addEventListener('touchstart', (event) => {
     const detail = event.target.closest('[data-pc-detail]');
@@ -1813,10 +1813,11 @@
   });
   document.getElementById('mhactions').addEventListener('click', (event) => {
     if (!event.target.closest('[data-pc-action]')) return;
-    onClick(event).catch((error) => show('Personal Collection', 'Action failed', errorHtml(error)));
+    onClick(event).catch((error) => show('Vault', 'Action failed', errorHtml(error)));
   });
 
   const gsr = document.querySelector('.gsr');
+  document.getElementById('vault').addEventListener('click', openPersonalCollection);
   let keyboardOpened = false;
   if (root.bindHold) root.bindHold(gsr, openPersonalCollection, 650);
   gsr.addEventListener('click', () => {
@@ -1841,7 +1842,7 @@
       pendingBasket = root.getBasketCollectionItems();
       showRecordForm(pendingBasket, null, 'record');
     } catch (error) {
-      show('Record Basket as Owned', 'Could not load', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to collection</button></div>`);
+      show('Record Basket as Owned', 'Could not load', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
     }
   };
 })(window);

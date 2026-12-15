@@ -61,12 +61,12 @@
       };
       request.onerror = () => {
         dbPromise = null;
-        reject(request.error || new Error('Could not open the personal collection database.'));
+        reject(request.error || new Error('Could not open the Vault database.'));
       };
       request.onblocked = () => {
         blocked = true;
         dbPromise = null;
-        reject(new Error('The personal collection database is blocked by another open app tab. Close other app tabs and try again.'));
+        reject(new Error('The Vault database is blocked by another open app tab. Close other app tabs and try again.'));
       };
     });
     return dbPromise;
@@ -86,7 +86,7 @@
     entries = entries.map((entry) => root.CollectionCore.validateEntry(entry));
     if (!batch || typeof batch.id !== 'string' || !Array.isArray(batch.entryIds) ||
       entries.some((entry) => entry.batchId !== batch.id || !batch.entryIds.includes(entry.id))) {
-      throw new TypeError('Collection batch does not match the entries being saved.');
+      throw new TypeError('Vault batch does not match the entries being saved.');
     }
     const db = await openDatabase();
     const transaction = db.transaction(['entries', 'batches'], 'readwrite');
@@ -182,7 +182,7 @@
       if (entries.some((entry) => entry.batchId && (!batchIds.has(entry.batchId) || batchMembership.get(entry.id) !== entry.batchId))) {
         transaction.abort();
         await done.catch(() => {});
-        throw new TypeError('Existing collection data contains an invalid entry batch; import was cancelled.');
+        throw new TypeError('Existing Vault data contains an invalid entry batch; import was cancelled.');
       }
       await Promise.all([
         ...entries.filter((entry) => !currentEntryIds.has(entry.id)).map((entry) => requestResult(entryStore.put(entry))),

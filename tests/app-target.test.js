@@ -153,3 +153,19 @@ test('legacy custom targets remain fixed without a saved offset', async () => {
   await restored.run('syncSpot()');
   assert.equal(restored.get('tgt').value, '40.00');
 });
+
+test('saved cash-back settings do not affect budgets or discard basket data', async () => {
+  const page = app();
+  await page.run('syncSpot()');
+  page.run('addBsk(lKey(12))');
+  const legacy = JSON.parse(page.saved());
+  legacy.cbOn = 1;
+  legacy.cbPct = 5;
+  const restored = app(JSON.stringify(legacy));
+  await restored.run('syncSpot()');
+  assert.equal(restored.run('calcBsk().netBid'), 42.07);
+  assert.equal(restored.run('calcBsk().n'), 1);
+  const saved = JSON.parse(restored.saved());
+  assert.equal(Object.hasOwn(saved, 'cbOn'), false);
+  assert.equal(Object.hasOwn(saved, 'cbPct'), false);
+});

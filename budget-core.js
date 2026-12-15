@@ -7,16 +7,16 @@
     return amount * (lineCount ? (combined ? 1 : lineCount) : 0);
   }
 
-  function maxBid(target, shipping, cashBackRate) {
-    const available = target / (1 - cashBackRate) - shipping;
+  function maxBid(target, shipping) {
+    const available = target - shipping;
     if (available < -1e-9) return null;
     let cents = Math.floor(Math.max(0, available) * 100 + 1e-9);
-    if (effectiveCost(cents / 100, shipping, cashBackRate) > target + 1e-9) cents--;
+    if (effectiveCost(cents / 100, shipping) > target + 1e-9) cents--;
     return cents / 100;
   }
 
-  function effectiveCost(bid, shipping, cashBackRate) {
-    return (bid + shipping) * (1 - cashBackRate);
+  function effectiveCost(bid, shipping) {
+    return bid + shipping;
   }
 
   return { shippingTotal, maxBid, effectiveCost };

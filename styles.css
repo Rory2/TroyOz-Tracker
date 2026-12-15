@@ -142,7 +142,7 @@ body {
 }
 
 .gsr,
-.cbp {
+.vault {
     position: absolute;
     top: 50%;
     transform: translateY(-54%);
@@ -181,36 +181,18 @@ body {
     text-shadow: 0 0 8px rgba(251, 191, 36, .35)
 }
 
-.cbp {
+.vault {
     right: 0;
-    color: var(--tm);
+    color: var(--ac);
+    border-color: var(--ab);
+    background: var(--as);
     cursor: pointer;
     transition: all .18s
 }
 
-.cbp.hld {
-    border-color: var(--ac);
-    transform: translateY(-54%) scale(.96)
-}
-
-.cbd {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #475569;
-    transition: all .18s
-}
-
-.cbp.on {
-    background: rgba(16, 185, 129, .14);
-    border-color: rgba(52, 211, 153, .55);
-    color: #34d399;
-    box-shadow: 0 0 12px rgba(16, 185, 129, .24)
-}
-
-.cbp.on .cbd {
-    background: #34d399;
-    box-shadow: 0 0 6px #34d399
+.vault:focus-visible {
+    outline: 2px solid var(--ac);
+    outline-offset: 3px
 }
 
 /* Engraved Hallmark Mode Tag */
@@ -361,6 +343,14 @@ body {
     color: #05070a;
     border-color: transparent;
     box-shadow: 0 4px 16px var(--ag)
+}
+
+.catalog-controls {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-top: 1px;
+    background: var(--bg)
 }
 
 .ctrls {
@@ -819,10 +809,6 @@ td.cb b {
     color: var(--bc);
     line-height: 1.2;
     transition: padding-right .18s, color .15s
-}
-
-body.cbon td.cb b {
-    padding-right: 6px
 }
 
 .ritem.sel td.cb b {
