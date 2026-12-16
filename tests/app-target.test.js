@@ -169,3 +169,17 @@ test('saved cash-back settings do not affect budgets or discard basket data', as
   assert.equal(Object.hasOwn(saved, 'cbOn'), false);
   assert.equal(Object.hasOwn(saved, 'cbPct'), false);
 });
+
+test('jumping to a world item opens its country and preserves settings and basket', async () => {
+  const page = app();
+  await page.run('syncSpot()');
+  page.run('addBsk(lKey(12)); jumpToItem("metals-gold-1-10-ozt-amer-gold-eagle-buffalo")');
+  assert.equal(page.run('curM'), 'gold');
+  assert.equal(page.run('calcBsk().n'), 1);
+  page.run('jumpToItem("metals-silver-1-ozt-kangaroo")');
+  assert.equal(page.run('curM'), 'silver');
+  assert.equal(page.run('lKey(selI)'), 'metals-silver-1-ozt-kangaroo');
+  assert.equal(page.run('[...openWorldCountries].some(key => key.endsWith("-AU"))'), true);
+  assert.match(page.get('lst').innerHTML, /id="catalog-metals-silver-1-ozt-kangaroo" class="ritem sel/);
+  assert.equal(page.run('calcBsk().n'), 1);
+});

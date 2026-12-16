@@ -10,6 +10,20 @@ function catalog() {
   return context.window.BB.ch2;
 }
 
+test('searches names and descriptions across both metals without changing catalog IDs', () => {
+  const index = CatalogState.indexCatalog(catalog().cat);
+  const eagles = CatalogState.searchCatalog(index, '  EAGLE  ');
+  assert.ok(eagles.some(entry => entry.m === 'silver' && /Silver Eagle/.test(entry.it[0])));
+  assert.ok(eagles.some(entry => entry.m === 'gold' && /Gold Eagle/.test(entry.it[0])));
+  assert.ok(CatalogState.searchCatalog(index, 'mercury dime').some(entry => /U.S. Dime/.test(entry.it[0])));
+  const canadianGold = CatalogState.searchCatalog(index, 'gold canada');
+  assert.ok(canadianGold.length > 0);
+  assert.ok(canadianGold.every(entry => entry.m === 'gold'));
+  assert.equal(CatalogState.searchCatalog(index, '   ').length, 0);
+  assert.equal(CatalogState.searchCatalog(index, 'no-such-item').length, 0);
+  assert.ok(eagles.every(entry => index.get(entry.id).it === entry.it));
+});
+
 test('chooses collection shapes from the most specific available classification', () => {
   const mixed = { name: '1/10 ozt Bar / Round', type: '1/10 ozt Bar / Round' };
   assert.deepEqual(CatalogState.collectionItemShapes({ ...mixed, variant: 'Round' }), ['round']);

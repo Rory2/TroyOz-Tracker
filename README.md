@@ -14,6 +14,7 @@
   * **Stacker Mode:** Built for inventory tallying, macro trend checks, and numismatic research. Unlocks the multi-lot Basket into an interactive editable modal, links coin rows directly to **PCGS** Coin & Series Guides, and opens **12-month TradingView spot charts** on long-press.
 * **Vault:** Record actual basket purchases as owned pieces or packages, including cost, condition, fineness, sealed status, assay/card or grading details, and optional retail values. Melt is recalculated from current spot in a Web Worker; Vault data lives in IndexedDB and can be backed up as versioned JSON.
 * **Instant Lot Grading (`Auction Calc`):** Long-press any row in Auction Mode to enter a live ask/bid and immediately grade the deal from **Emerald** (`≤ -5.0%` bargain) to **Crimson** (`> +5.0%` over target).
+* **Catalog Search:** Search silver and gold by name, description, country, or category, then jump to the selected catalog row.
 * **Roll & Tube Multiplier Drawer:** Tap any left-side national flag or globe rail to scale single coins into full mint rolls or tubes (e.g., 50-coin U.S. Dime rolls) with automatic face value and troy ounce (`ozt`) math.
 
 ---
@@ -65,6 +66,7 @@ node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-
 | **Spot Readout (`Ag` / `Au`)** | Refresh live spot feed | Open 12m TradingView chart | — |
 | **`Use Spot ±%` Pill** | Set target to spot | Choose a `-10%` to `+20%` target that follows spot updates | — |
 | **Vault** | Open Vault | — | — |
+| **Search icon** | Search the silver and gold catalog | — | — |
 | **`Shipping ⇄` Label** | Flip Per-Item ↔ Combined shipping | — | — |
 | **Coin / Bar Row** | Select item; in Stacker mode, tap the selected row to adjust quantity | **Auction:** Grade Ask (`Auction Calc`)<br>**Stacker:** Open PCGS Coin Guide, where available | **Stacker:** Add or remove item from Basket |
 | **Left Flag / Globe Rail** | Open Roll / Tube multiplier drawer | — | — |

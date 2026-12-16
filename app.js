@@ -74,6 +74,11 @@
 
     function findItem(k) { return catalogIndex.get(k) || null }
 
+    function isWorldCountryGroup(metal, group) {
+        return (metal === 'silver' && group === 'World Sovereign') ||
+            (metal === 'gold' && ['World Bullion Coins', 'World Fractional & Historical Gold'].includes(group));
+    }
+
     window.getCollectionItemShapes = function (entry) {
         const found = entry.catalogItemId ? findItem(entry.catalogItemId) : null;
         return CatalogState.collectionItemShapes(entry, found && found.it[0]);
@@ -367,21 +372,27 @@
         $('bbrt').innerHTML = `${pts.join(' <span class="bsep">/</span> ')} <span class="bsep">·</span> <span class="btot">${bidText(b.netBid)}</span>`;
     }
 
-    function jmpBsk(k) {
+    function jumpToItem(k) {
         const f = findItem(k);
         if (!f) return;
         clsM();
         if (curM !== f.m) setM(f.m);
         if (curS !== f.s) setS(f.s);
+        if (isWorldCountryGroup(f.m, f.group)) {
+            const gi = cat[f.m][f.s].findIndex(group => group.g === f.group);
+            openWorldCountries.add(`${f.m}-${gi}-${f.it[7]}`);
+        }
         selI = f.i;
         $('qty').value = getQty(f.i, k);
         render();
         svSt();
         setTimeout(() => {
-            const rows = document.querySelectorAll('#lst .ritem');
-            if (rows[f.i]) rows[f.i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const row = $(`catalog-${k}`);
+            if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 40);
     }
+
+    function jmpBsk(k) { jumpToItem(k) }
 
     async function cpyBsk(btn) {
         const b = calcBsk();
@@ -540,6 +551,38 @@
         $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome');
         document.documentElement.classList.remove('pc-open') }
 
+    function opnSearch() {
+        shwM('Search catalog', 'Silver & Gold', '<label class="catalog-search-label" for="catalog-search">Find a coin or bar</label><input id="catalog-search" class="catalog-search-input" type="search" autocomplete="off" placeholder="Name, country, or metal"><div id="catalog-search-results" class="catalog-search-results" aria-live="polite"></div>');
+        const input = $('catalog-search'),
+            results = $('catalog-search-results');
+        function update() {
+            results.replaceChildren();
+            if (!input.value.trim()) {
+                results.textContent = 'Search all silver and gold catalog items.';
+                return;
+            }
+            const matches = CatalogState.searchCatalog(catalogIndex, input.value);
+            if (!matches.length) {
+                results.textContent = 'No matching catalog items.';
+                return;
+            }
+            matches.forEach(({ id, it, m, group }) => {
+                const button = document.createElement('button'),
+                    title = document.createElement('strong'),
+                    detail = document.createElement('small');
+                button.type = 'button';
+                title.textContent = it[0];
+                detail.textContent = `${m === 'gold' ? 'Gold' : 'Silver'} · ${CollectionCore.displayCategory(group, m)}`;
+                button.append(title, detail);
+                button.addEventListener('click', () => jumpToItem(id));
+                results.append(button);
+            });
+        }
+        input.addEventListener('input', update);
+        update();
+        input.focus();
+    }
+
     function opnChart(metal) {
         const isAu = metal === 'gold',
             sym = isAu ? 'TVC:GOLD' : 'TVC:SILVER',
@@ -665,10 +708,9 @@
                     const range = CollectionCore.catalogRetailRange(it, spot[curM], tp);
                     mktStr = CollectionCore.formatCatalogRetailRange(range);
                 }
-                return `<tr class="ritem${isS ? ' sel' : ''}${inB ? ' inb' : ''}${isO ? ' exp' : ''}" oncontextmenu="return false" ontouchstart="rowS(event,${gi},${ii})" ontouchmove="rowM(event)" ontouchend="rowE('${k}')" ontouchcancel="lpC()" onpointerdown="rowS(event,${gi},${ii})" onpointermove="rowM(event)" onpointerup="rowE('${k}')" onpointercancel="lpC()" onclick="selRow(event,${i})">${rail}<td class="cn"><b>${it.worldVariant || it[0]}${bdg}</b>${it.worldVariant ? (worldMint ? `<small>${worldMint}</small>` : '') : `<small>${vHtml}</small>`}<i>${fn}</i></td><td class="cs"><small>${fmtTop(it[2], tp)}</small><b>${oz.toFixed(4)} ozt</b></td><td class="cb">${sm ? `<i>${meltStr}</i>` : ''}<b>${bidStr}</b><small>${mktStr}</small></td></tr>${drw}`;
+                return `<tr id="catalog-${k}" class="ritem${isS ? ' sel' : ''}${inB ? ' inb' : ''}${isO ? ' exp' : ''}" oncontextmenu="return false" ontouchstart="rowS(event,${gi},${ii})" ontouchmove="rowM(event)" ontouchend="rowE('${k}')" ontouchcancel="lpC()" onpointerdown="rowS(event,${gi},${ii})" onpointermove="rowM(event)" onpointerup="rowE('${k}')" onpointercancel="lpC()" onclick="selRow(event,${i})">${rail}<td class="cn"><b>${it.worldVariant || it[0]}${bdg}</b>${it.worldVariant ? (worldMint ? `<small>${worldMint}</small>` : '') : `<small>${vHtml}</small>`}<i>${fn}</i></td><td class="cs"><small>${fmtTop(it[2], tp)}</small><b>${oz.toFixed(4)} ozt</b></td><td class="cb">${sm ? `<i>${meltStr}</i>` : ''}<b>${bidStr}</b><small>${mktStr}</small></td></tr>${drw}`;
             };
-            const rows = (curM === 'silver' && grp.g === 'World Sovereign') ||
-                (curM === 'gold' && ['World Bullion Coins', 'World Fractional & Historical Gold'].includes(grp.g))
+            const rows = isWorldCountryGroup(curM, grp.g)
                 ? CatalogState.groupWorldCountries(grp.i).map((country) => {
                     const key = `${curM}-${gi}-${country.code}`,
                         expanded = openWorldCountries.has(key);

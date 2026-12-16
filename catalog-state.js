@@ -36,6 +36,16 @@
     return index;
   }
 
+  function searchCatalog(index, query) {
+    const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    return Array.from(index, ([id, entry]) => {
+      const { it, m, group } = entry;
+      const text = [m, group, it[0], it[1], it[2], it.worldType, it.worldVariant].join(' ').toLowerCase();
+      return { id, ...entry, text };
+    }).filter(entry => terms.every(term => entry.text.includes(term)));
+  }
+
   function collectionItemShapes(entry, catalogName) {
     let barHint = false;
     for (const description of [entry.variant, entry.type, entry.name, catalogName]) {
@@ -89,5 +99,5 @@
     return { state: result, migrated: version === 1 };
   }
 
-  return { VERSION, indexCatalog, migrate, groupWorldCountries, collectionItemShapes };
+  return { VERSION, indexCatalog, searchCatalog, migrate, groupWorldCountries, collectionItemShapes };
 });

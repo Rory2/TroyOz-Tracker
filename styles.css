@@ -76,7 +76,7 @@ body {
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    background: url('./circular-badge-512.png') center / contain no-repeat;
+    background: url('./circular-badge-192.png') center / contain no-repeat;
     opacity: .42;
     pointer-events: none;
     z-index: -1
@@ -474,6 +474,65 @@ input[type=number].dim {
     color: var(--ts);
     cursor: pointer;
     transition: all .15s
+}
+
+.stabs .search-trigger {
+    flex: 0 0 38px;
+    display: grid;
+    place-items: center;
+    color: var(--ac)
+}
+
+.search-trigger svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round
+}
+
+.catalog-search-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--ts);
+    font-size: 12px;
+    font-weight: 700
+}
+
+.catalog-search-input {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid var(--ab);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--tp);
+    font: inherit
+}
+
+.catalog-search-results {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    color: var(--ts);
+    font-size: 12px
+}
+
+.catalog-search-results button {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px;
+    text-align: left;
+    border: 1px solid var(--bs);
+    border-radius: 8px;
+    background: var(--s2);
+    color: var(--tp);
+    cursor: pointer
+}
+
+.catalog-search-results button small {
+    color: var(--ts)
 }
 
 .stabs button.on {
