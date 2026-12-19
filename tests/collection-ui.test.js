@@ -42,15 +42,21 @@ function harness() {
   };
   const saved = [];
   const shown = [];
+  const local = new Map();
   const window = {
     CollectionCore: core,
+    CollectionPhoto: { getPhotos() { return undefined; } },
     CollectionStore: { async saveBatch(entries, batch) { saved.push({ entries, batch }); } },
     CollectionLock: { saved: () => null },
     crypto: { randomUUID: () => String(++nextId) },
     addEventListener() {},
     bindHold(target, callback) { target.addEventListener('hold', callback); },
     renderCollectionShapes: () => '',
-    shwM(title) { shown.push(title); }
+    shwM(title) { shown.push(title); },
+    localStorage: {
+      getItem(key) { return local.get(key) || null; },
+      setItem(key, value) { local.set(key, value); }
+    }
   };
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -68,6 +74,11 @@ function harness() {
     unlock: startLockSession,
     activity: noteVaultActivity,
     getDeadline() { return unlockedUntil; },
+    photoChange: noteVaultChange,
+    reminder: backupReminderMarkup,
+    exportStarted() { noteExportStarted(getBackupReminder().change); },
+    getChange() { return getBackupReminder().change; },
+    finishExport: noteExportStarted,
     save: saveRecord,
     skipOverview() { renderOverview = async () => {}; }
   }; })(window);`);
@@ -82,6 +93,31 @@ function harness() {
     }
   };
 }
+
+test('photo backup reminder appears after the first photo and again after later changes', () => {
+  const app = harness();
+  assert.equal(app.hooks.reminder(), '');
+  app.hooks.exportStarted();
+  app.hooks.photoChange(true);
+  assert.match(app.hooks.reminder(), /Export backup/);
+  app.hooks.exportStarted();
+  assert.equal(app.hooks.reminder(), '');
+  app.hooks.photoChange(false);
+  app.advance(7 * 24 * 60 * 60 * 1000 - 1);
+  assert.equal(app.hooks.reminder(), '');
+  app.advance(1);
+  assert.match(app.hooks.reminder(), /Export backup/);
+});
+
+test('a change made during export remains marked for a later reminder', () => {
+  const app = harness();
+  app.hooks.photoChange(true);
+  const snapshot = app.hooks.getChange();
+  app.hooks.photoChange(false);
+  app.hooks.finishExport(snapshot);
+  app.advance(7 * 24 * 60 * 60 * 1000);
+  assert.match(app.hooks.reminder(), /Export backup/);
+});
 
 test('GSR does not open Vault on tap, hold or keyboard; the Vault button does', async () => {
   const app = harness();

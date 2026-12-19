@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bb-v157';
+const CACHE_NAME = 'bb-v158';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './collection-core.js',
   './collection-store.js',
   './collection-lock.js',
+  './collection-photo.js',
   './collection-ui.js',
   './collection-worker.js',
   './manifest.json',

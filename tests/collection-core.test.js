@@ -64,7 +64,7 @@ test('merges legacy and current world silver holdings without losing values or b
   assert.notEqual(result.rows[0].retailValue, null);
   assert.equal(CollectionCore.matchesCollectionFilter(old, { metal: 'silver', category: 'World Sovereign' }), true);
   assert.equal(CollectionCore.matchesCollectionFilter(current, { metal: 'silver', category: 'World Sovereign & Junk Silver' }), true);
-  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [old], batches: [] });
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: [old], batches: [] });
   assert.equal(backup.entries[0].category, 'World Sovereign');
   assert.equal(backup.entries[0].id, old.id);
 });
@@ -72,7 +72,7 @@ test('merges legacy and current world silver holdings without losing values or b
 test('preserves holder forms, issuer and legacy toning in backups', () => {
   for (const form of ['cardboard-flip', 'capsule']) {
     const item = entry({ form, issuer: 'Example Mint', serial: '123', toning: 'Golden', quantity: 1, unitsPerPackage: 1 });
-    const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [item], batches: [] });
+    const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: [item], batches: [] });
     assert.equal(backup.entries[0].form, form);
     assert.equal(backup.entries[0].issuer, 'Example Mint');
     assert.equal(backup.entries[0].toning, 'Golden');
@@ -140,7 +140,7 @@ test('applies custom premium ranges and per-piece floors consistently to package
   assert.equal(highSpot.retailHigh, highSpot.melt * 1.25);
   const fixed = CollectionCore.calculateHoldings([{ ...item, collectorValuePerUnit: 10 }], { silver: 45, gold: 2000 }).rows[0];
   assert.equal(fixed.retailValue, 20);
-  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [item], batches: [] });
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: [item], batches: [] });
   assert.equal(backup.entries[0].retailLowPct, -10);
   assert.equal(backup.entries[0].retailFloorPerPiece, 3);
   assert.throws(() => CollectionCore.validateEntry({ ...item, retailHighPct: null }), /Custom retail premiums/);
@@ -1431,11 +1431,11 @@ test('values common bullion Silver Eagles from spot and excludes collector issue
 
 test('validates and retains optional retail premiums in versioned backups', () => {
   const item = entry({ retailPremiumPct: 42.5 });
-  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [item], batches: [] });
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: [item], batches: [] });
   assert.equal(backup.entries[0].retailPremiumPct, 42.5);
   assert.throws(() => CollectionCore.validateEntry({ ...item, retailPremiumPct: -101 }), /premium modifier/);
   assert.throws(() => CollectionCore.validateEntry({ ...item, retailPremiumPct: '42.5' }), /premium modifier/);
-  const negative = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: [{ ...item, retailPremiumPct: -5 }], batches: [] });
+  const negative = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: [{ ...item, retailPremiumPct: -5 }], batches: [] });
   assert.equal(negative.entries[0].retailPremiumPct, -5);
 });
 
@@ -1533,7 +1533,7 @@ test('splits loose pieces into independently editable records and preserves back
   let next = 0;
   const pieces = CollectionCore.splitLooseEntry(base, [{ serial: 'A', toning: 'Toned' }, { serial: 'B', toning: '' }], () => `piece-${++next}`);
   assert.deepEqual(pieces.map((piece) => [piece.id, piece.quantity, piece.serial, piece.toning]), [['piece-1', 1, 'A', 'Toned'], ['piece-2', 1, 'B', '']]);
-  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: CollectionCore.VERSION, entries: pieces, batches: [{ id: 'batch-1', createdAt: base.createdAt, entryIds: pieces.map((piece) => piece.id) }] });
+  const backup = CollectionCore.validateBackup({ format: CollectionCore.FORMAT, version: 1, entries: pieces, batches: [{ id: 'batch-1', createdAt: base.createdAt, entryIds: pieces.map((piece) => piece.id) }] });
   assert.equal(backup.entries[0].toning, 'Toned');
   const result = CollectionCore.calculateHoldings(pieces, { silver: 30, gold: 2000 });
   assert.equal(result.totals.silver.pieces, 2);
@@ -1672,7 +1672,8 @@ test('validates versioned backups and duplicate entry identifiers', () => {
     format: CollectionCore.FORMAT,
     version: CollectionCore.VERSION,
     entries: [validEntry],
-    batches: []
+    batches: [],
+    photos: []
   };
   const validated = CollectionCore.validateBackup(backup);
   assert.equal(validated.entries.length, 1);
@@ -1680,6 +1681,32 @@ test('validates versioned backups and duplicate entry identifiers', () => {
   assert.equal(validated.entries[0].variant, '');
   assert.throws(() => CollectionCore.validateBackup({ ...backup, version: 99 }), /Unsupported/);
   assert.throws(() => CollectionCore.validateBackup({ ...backup, entries: [validEntry, validEntry] }), /duplicate entry IDs/);
+});
+
+test('validates photo backups without silently dropping data', () => {
+  const photo = { entryId: 'entry-1', side: 'front', data: 'data:image/jpeg;base64,/9j/2Q==' };
+  const legacy = { format: CollectionCore.FORMAT, version: 1, entries: [entry()], batches: [] };
+  const backup = { ...legacy, version: 2, photos: [photo] };
+  assert.deepEqual(CollectionCore.validateBackup(legacy).photos, []);
+  assert.deepEqual(CollectionCore.validateBackup(backup).photos, [photo]);
+  const maxData = 'data:image/jpeg;base64,' + 'A'.repeat(999976);
+  assert.equal(CollectionCore.validateBackup({ ...backup, photos: [{ ...photo, data: maxData }] }).photos[0].data.length, 999999);
+  assert.throws(() => CollectionCore.validateBackup({ ...legacy, photos: [photo] }), /cannot contain photos/);
+  assert.throws(() => CollectionCore.validateBackup({ ...backup, photos: undefined }), /photos array/);
+  assert.throws(() => CollectionCore.validateBackup({ ...backup, photos: [photo, photo] }), /duplicate photos/);
+  assert.throws(() => CollectionCore.validateBackup({ ...backup, photos: [{ ...photo, entryId: 'missing' }] }), /missing entry/);
+  for (const invalid of [
+    { ...photo, side: 'left' },
+    { ...photo, data: 'data:image/png;base64,AAAA' },
+    { ...photo, data: 'data:image/jpeg;base64,abc!' },
+    { ...photo, data: 'data:image/jpeg;base64,' },
+    { ...photo, data: 'data:image/jpeg;base64,' + 'A'.repeat(1000000) }
+  ]) assert.throws(() => CollectionCore.validateBackup({ ...backup, photos: [invalid] }), /invalid photo/);
+  assert.throws(() => CollectionCore.validateBackup({ ...backup, photos: Array(20001).fill(photo) }), /supported Vault size/);
+  const manyPhotos = Array.from({ length: 210 }, (_, i) => ({ entryId: String(i), side: 'front', data: maxData }));
+  const ids = new Set(manyPhotos.map((item) => item.entryId));
+  assert.equal(CollectionCore.validatePhotos(manyPhotos.slice(0, 209), ids).length, 209);
+  assert.throws(() => CollectionCore.validatePhotos(manyPhotos, ids), /200 MiB aggregate limit/);
 });
 
 test('catalog identifiers are unique and independent of catalog position', () => {
@@ -1785,7 +1812,7 @@ test('rejects inconsistent batch membership and numeric overflow', () => {
   const item = entry({ batchId: 'batch-1' });
   const backup = {
     format: CollectionCore.FORMAT,
-    version: CollectionCore.VERSION,
+    version: 1,
     entries: [item],
     batches: [{ id: 'batch-1', createdAt: item.createdAt, entryIds: [] }]
   };

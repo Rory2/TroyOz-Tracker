@@ -3025,3 +3025,118 @@ body:not(.logo-on) #lst {
     border: 1px solid var(--bs);
     background: #0b111c
 }
+
+.pc-photo-section, .pc-photo-crop, .pc-backup-reminder {
+    margin: 12px 0;
+    padding: 10px;
+    border: 1px solid var(--bs);
+    border-radius: 8px;
+    background: var(--s2)
+}
+
+.pc-photo-slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px
+}
+
+.pc-photo-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 120px
+}
+
+.pc-photo-slot img, .pc-photo-view img {
+    width: 120px;
+    height: 120px;
+    object-fit: contain;
+    background: #04070d
+}
+
+.pc-photo-slot img[hidden] {
+    display: none
+}
+
+.pc-photo-pick, .pc-photo-slot button, .pc-photo-view {
+    padding: 8px;
+    color: var(--tp);
+    background: var(--s1);
+    border: 1px solid var(--ab);
+    border-radius: 6px;
+    cursor: pointer
+}
+
+.pc-photo-pick input {
+    display: block;
+    width: 190px;
+    max-width: 100%;
+    margin-top: 6px
+}
+
+.pc-photo-view {
+    display: flex;
+    flex-direction: column;
+    gap: 4px
+}
+
+.pc-photo-preview {
+    position: relative;
+    display: table;
+    max-width: 100%;
+    margin: 10px auto
+}
+
+.pc-photo-preview canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 330px;
+    width: auto;
+    height: auto;
+    touch-action: none
+}
+
+.pc-photo-preview [data-photo-guide] {
+    position: absolute;
+    inset: 3%;
+    border: 2px dashed white;
+    border-radius: 50%;
+    pointer-events: none
+}
+
+.pc-photo-controls {
+    display: grid;
+    gap: 6px
+}
+
+.pc-photo-controls label, .pc-photo-crop > label {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center
+}
+
+.pc-photo-crop select {
+    padding: 8px;
+    color: var(--tp);
+    background: var(--s1);
+    border: 1px solid var(--ab);
+    border-radius: 6px;
+    font: inherit
+}
+
+.pc-photo-controls input {
+    flex: 1;
+    min-width: 120px
+}
+
+.pc-photo-large {
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain
+}
+
+.pc-backup-reminder p {
+    margin: 0 0 8px
+}

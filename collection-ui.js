@@ -85,6 +85,66 @@
     lockStateError = error;
   }
   const pendingRequests = new Map();
+  const BACKUP_REMINDER_KEY = 'bb_vault_photo_backup_reminder';
+  const BACKUP_REMINDER_INTERVAL = 7 * 24 * 60 * 60 * 1000;
+  const MAX_BACKUP_SIZE = 250 * 1024 * 1024;
+  let backupReminder;
+  let backupReminderError = false;
+
+  function getBackupReminder() {
+    try {
+      const saved = root.localStorage.getItem(BACKUP_REMINDER_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      if (parsed && (typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error('Invalid reminder settings.');
+      backupReminder = parsed || { enabled: false, dirty: false, lastExportStarted: 0, snoozedUntil: 0, change: 0 };
+    } catch (error) {
+      console.error('Could not read Vault backup reminder:', error);
+      backupReminderError = true;
+      backupReminder = backupReminder || { enabled: false, dirty: false, lastExportStarted: 0, snoozedUntil: 0, change: 0 };
+    }
+    return backupReminder;
+  }
+
+  function saveBackupReminder() {
+    try { root.localStorage.setItem(BACKUP_REMINDER_KEY, JSON.stringify(backupReminder)); }
+    catch (error) {
+      console.error('Could not save Vault backup reminder:', error);
+      backupReminderError = true;
+    }
+  }
+
+  function noteVaultChange(hasPhotos) {
+    const state = getBackupReminder();
+    if (hasPhotos && !state.enabled) {
+      state.enabled = true;
+      state.lastExportStarted = 0;
+      state.snoozedUntil = 0;
+    }
+    if (state.enabled) {
+      state.dirty = true;
+      state.change = (Number.isSafeInteger(state.change) ? state.change : 0) + 1;
+    }
+    saveBackupReminder();
+  }
+
+  function noteExportStarted(changeAtStart) {
+    const state = getBackupReminder();
+    if (state.change === changeAtStart) {
+      state.dirty = false;
+      state.lastExportStarted = Date.now();
+      state.snoozedUntil = 0;
+    }
+    saveBackupReminder();
+  }
+
+  function backupReminderMarkup() {
+    const state = getBackupReminder();
+    if (backupReminderError) return '<div class="pc-note" role="status">Backup reminders are unavailable. Export your Vault regularly.</div>';
+    if (!state.enabled || !state.dirty || Date.now() < state.snoozedUntil ||
+        (state.lastExportStarted && Date.now() - state.lastExportStarted < BACKUP_REMINDER_INTERVAL)) return '';
+    return `<div class="pc-backup-reminder"><p>Protect your Vault and photos: export a backup and confirm it is saved somewhere safe.</p>
+      <div class="pc-actions"><button type="button" data-pc-action="export">Export backup</button><button type="button" data-pc-action="snooze-export">Remind me later</button></div></div>`;
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
@@ -537,7 +597,7 @@
     }
     valuationRows = new Map(result.rows.map((row) => [row.id, row]));
     breakdownPanelId = 0;
-    show('Vault', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}
+    show('Vault', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}${backupReminderMarkup()}
       ${ratioMarkup(result)}${categoryMarkup(result)}${entryResultsMarkup()}
       <div class="pc-actions"><button type="button" data-pc-action="add-custom">Add custom item</button></div>
       <input class="pc-file" type="file" accept="application/json,.json" data-pc-import>
@@ -905,7 +965,7 @@
     </section>`;
   }
 
-  function showRecordForm(items, existing, mode) {
+  async function showRecordForm(items, existing, mode) {
     const source = existing ? [existing] : items;
     if (!source.length) {
       show('Record as Owned', 'Basket empty', '<div class="pc-empty">Add catalog items to the basket before recording a purchase.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
@@ -914,6 +974,11 @@
     const customWeight = mode === 'custom' || (!!existing && !existing.catalogItemId);
     const itemMarkup = source.map((item, index) => ownedItemForm(item, index, existing, mode)).join('');
     const formMode = mode === 'duplicate' ? 'duplicate' : existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
+    const photos = formMode === 'edit' ? await store.getPhotos(existing.id) : [];
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      lockCollection();
+      return;
+    }
     const title = mode === 'duplicate' ? 'Duplicate Vault Entry' : existing ? 'Edit Vault Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
     const note = mode === 'duplicate' ? 'Edit the copied details before adding the item.' : existing ? 'Edit the owned item record.' : mode === 'custom'
       ? 'Enter the item details and purchase cost.'
@@ -921,10 +986,11 @@
     show(title, `${source.length} item${source.length === 1 ? '' : 's'}`, `<form class="pc-record-form${formMode === 'custom' ? ' pc-custom-form' : ''}" data-pc-form="${formMode}" data-pc-custom-weight="${customWeight}" data-entry-id="${escapeHtml(existing ? existing.id : '')}">
       ${formMode === 'custom' ? '' : `<div class="pc-actions"><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>← Back</button></div>`}
       <div class="pc-note">${note}</div>
-      ${itemMarkup}<div class="pc-error" data-pc-error hidden></div>
+      ${itemMarkup}${formMode === 'record' ? '' : root.CollectionPhoto.markup()}<div class="pc-error" data-pc-error hidden></div>
       <div class="pc-actions"><button type="submit">${formMode === 'duplicate' ? 'Add to Vault' : existing ? 'Save changes' : mode === 'custom' ? 'Add to Vault' : 'Save to Vault'}</button><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>Cancel</button></div>
     </form>`);
     if (formMode === 'custom') document.querySelector('#lpm .mcls').hidden = true;
+    if (formMode !== 'record') root.CollectionPhoto.mount(document.querySelector('[data-pc-form]'), photos, existing ? existing.form : 'loose');
     if (formMode === 'duplicate') {
       ['serial', 'assaySerial', 'gradingLabelId'].forEach((name) => {
         const input = document.querySelector(`[name="${name}-0"]`);
@@ -950,7 +1016,7 @@
       grossOztPerPiece: null,
       collectionUnitLabel: 'Loose'
     };
-    showRecordForm([item], null, 'custom');
+    return showRecordForm([item], null, 'custom');
   }
 
   function inputValue(form, name) {
@@ -1120,6 +1186,8 @@
   }
 
   async function saveRecord(form) {
+    if (form.dataset.pcSaving === 'true') return;
+    form.dataset.pcSaving = 'true';
     try {
       const now = new Date().toISOString();
       let basketRemovalNotice = '';
@@ -1127,19 +1195,26 @@
         const existing = entries.find((entry) => entry.id === form.dataset.entryId);
         if (!existing) throw new Error('This Vault entry no longer exists.');
         const updated = readEntryFromForm(form, 0, existing, existing.batchId, now);
-        await store.saveEntry(updated);
+        const photos = root.CollectionPhoto.getPhotos(form, updated.id);
+        await store.saveEntry(updated, photos);
+        noteVaultChange(photos && photos.length > 0);
       } else if (form.dataset.pcForm === 'duplicate') {
         const existing = entries.find((entry) => entry.id === form.dataset.entryId);
         if (!existing) throw new Error('The original Vault entry no longer exists.');
         const batchId = makeId('batch');
         const copied = readEntryFromForm(form, 0, existing, existing.batchId, now);
         const created = core.validateEntry({ ...copied, id: makeId('entry'), batchId, createdAt: now, updatedAt: now });
-        await store.saveBatch([created], { id: batchId, createdAt: now, entryIds: [created.id] });
+        const photos = root.CollectionPhoto.getPhotos(form, created.id);
+        await store.saveBatch([created], { id: batchId, createdAt: now, entryIds: [created.id] }, photos);
+        noteVaultChange(photos && photos.length > 0);
       } else if (form.dataset.pcForm === 'custom') {
         const batchId = makeId('batch');
         const created = readEntryFromForm(form, 0, null, batchId, now);
         const createdEntries = readIndividualEntries(form, 0, created);
-        await store.saveBatch(createdEntries, { id: batchId, createdAt: now, entryIds: createdEntries.map((entry) => entry.id) });
+        const photos = root.CollectionPhoto.getPhotos(form, createdEntries[0].id);
+        if (photos && photos.length && createdEntries.length !== 1) throw new Error('Photos can be added after saving individual pieces separately.');
+        await store.saveBatch(createdEntries, { id: batchId, createdAt: now, entryIds: createdEntries.map((entry) => entry.id) }, photos);
+        noteVaultChange(photos && photos.length > 0);
       } else {
         const batchId = makeId('batch');
         const selectedItems = pendingBasket.map((item, index) => ({ index, item }))
@@ -1150,6 +1225,7 @@
         const createdEntries = selectedItems.flatMap(({ index }) => readIndividualEntries(form, index, readEntryFromForm(form, index, null, batchId, now)));
         if (!createdEntries.length) throw new Error('Select at least one basket line to record.');
         await store.saveBatch(createdEntries, { id: batchId, createdAt: now, entryIds: createdEntries.map((entry) => entry.id) });
+        noteVaultChange(false);
         try {
           if (!root.removeBasketCollectionItems(selectedItems.map(({ item }) => item.basketKey))) {
             basketRemovalNotice = 'The Vault was saved, but the selected basket lines could not be persisted as removed. They remain in the basket.';
@@ -1165,10 +1241,12 @@
       }
     } catch (error) {
       showFormError(form, error);
+    } finally {
+      delete form.dataset.pcSaving;
     }
   }
 
-  function detailsMarkup(entry, resultRow) {
+  function detailsMarkup(entry, resultRow, photos = []) {
     const siblings = entry.batchId ? entries.filter((item) => item.batchId === entry.batchId && item.id !== entry.id) : [];
     const batchButton = siblings.length ? `<button type="button" data-pc-action="batch" data-id="${escapeHtml(entry.batchId)}">View ${siblings.length} other entr${siblings.length === 1 ? 'y' : 'ies'} added at the same time</button>` : '';
     const packageText = entry.form === 'loose' ? 'Not applicable' : entry.packageCondition === 'intact' ? 'Original' : `${entry.packageCondition[0].toUpperCase()}${entry.packageCondition.slice(1)}`;
@@ -1224,6 +1302,7 @@
       ${entry.form === 'graded-holder' || entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-section-title">Grading</div><div class="pc-detail-grid">${detailRow('Grading service', entry.grading.service)}${detailRow('Grade', entry.grading.grade)}${detailRow('Certification / label ID', entry.grading.labelId, true)}</div>` : ''}
       <div class="pc-detail-section-title">Issuer / serial</div><div class="pc-detail-grid">${detailRow('Issuer', entry.issuer)}${detailRow('Serial number', entry.serial)}</div>
       <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
+      ${photos.length ? `<div class="pc-detail-section-title">Photos</div><div class="pc-photo-slots">${photos.map(photo => `<button type="button" class="pc-photo-view" data-pc-action="view-photo" data-id="${escapeHtml(entry.id)}" data-side="${escapeHtml(photo.side)}"><img src="${escapeHtml(photo.data)}" alt="${escapeHtml(photo.side)} photo"><span>${photo.side === 'front' ? 'Front' : 'Back'}</span></button>`).join('')}</div>` : ''}
       <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" data-pc-action="duplicate" data-id="${escapeHtml(entry.id)}">Duplicate</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button></div>
       <div class="pc-detail-pagination"><button type="button" data-pc-action="entry" data-id="${escapeHtml(previous ? previous.id : '')}"${previous ? '' : ' disabled'}>← Previous</button><span>Swipe to browse<br>${index + 1} of ${ordered.length}</span><button type="button" data-pc-action="entry" data-id="${escapeHtml(next ? next.id : '')}"${next ? '' : ' disabled'}>Next →</button></div>
     </div>`;
@@ -1235,10 +1314,15 @@
       show('Vault entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
       return;
     }
+    const photos = await store.getPhotos(id);
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      lockCollection();
+      return;
+    }
     const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
     const title = `<span class="pc-item-heading ${metalClass}"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.getCollectionItemIcons(entry)}</span><span>${escapeHtml(entry.name)}</span></span>`;
     const badge = `${entry.metal} · ${formName(entry.form)}`;
-    show(title, badge, detailsMarkup(entry, valuationRows.get(id) || null));
+    show(title, badge, detailsMarkup(entry, valuationRows.get(id) || null, photos));
     document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to Vault');
     document.querySelector('#lpm .mcrd').scrollTop = 0;
     const detail = modalContent.querySelector('[data-pc-detail]');
@@ -1247,7 +1331,7 @@
       if (!detail.isConnected || !document.getElementById('lpm').classList.contains('op')) return;
       const resultRow = result.rows.find((row) => row.id === id) || null;
       valuationRows = new Map(result.rows.map((row) => [row.id, row]));
-      detail.outerHTML = detailsMarkup(entry, resultRow);
+      detail.outerHTML = detailsMarkup(entry, resultRow, photos);
     } catch (error) {
       if (detail.isConnected && document.getElementById('lpm').classList.contains('op')) {
         detail.insertAdjacentHTML('afterbegin', errorHtml(error));
@@ -1262,22 +1346,26 @@
   }
 
   async function exportBackup() {
-    const data = await store.getAll();
+    const changeAtStart = getBackupReminder().change;
+    const data = await store.getBackupData();
     const validated = core.validateBackup({
       format: core.FORMAT,
       version: core.VERSION,
       exportedAt: new Date().toISOString(),
       entries: data.entries,
-      batches: data.batches
+      batches: data.batches,
+      photos: data.photos
     });
     const blob = new Blob([JSON.stringify({ ...validated, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+    if (blob.size > MAX_BACKUP_SIZE) throw new RangeError('This Vault backup exceeds the 250 MiB import limit. Reduce the amount of saved photo data before exporting.');
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `vault-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
+    noteExportStarted(changeAtStart);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    show('Vault backup', 'Export complete', `<div class="pc-empty">Exported ${data.entries.length} ${data.entries.length === 1 ? 'entry' : 'entries'} as version ${core.VERSION} JSON.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
+    show('Vault backup', 'Export started', `<div class="pc-empty">Export started for ${data.entries.length} ${data.entries.length === 1 ? 'entry' : 'entries'}. Confirm that the backup was saved somewhere safe.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
   }
 
   function showImportOptions(backup) {
@@ -1291,7 +1379,7 @@
     input.value = '';
     if (!file) return;
     try {
-      if (file.size > 10 * 1024 * 1024) throw new RangeError('Backup file is larger than the 10 MB limit.');
+      if (file.size > MAX_BACKUP_SIZE) throw new RangeError('Backup file is larger than the 250 MiB limit.');
       const parsed = JSON.parse(await file.text());
       const backup = core.validateBackup(parsed);
       showImportOptions(backup);
@@ -1305,6 +1393,7 @@
     if (mode === 'replace' && !root.confirm('Replace the entire local Vault with this backup? This cannot be undone.')) return;
     try {
       const result = await store.importBackup(importedBackup, mode);
+      noteVaultChange(importedBackup.photos && importedBackup.photos.length > 0);
       importedBackup = null;
       await loadCollection();
       const addedLabel = `${result.added} ${result.added === 1 ? 'entry' : 'entries'} added`;
@@ -1320,6 +1409,7 @@
     if (!root.confirm('Delete this Vault entry?')) return;
     try {
       await store.deleteEntry(id);
+      noteVaultChange(false);
       await renderOverview();
     } catch (error) {
       show('Delete Vault entry', 'Delete failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
@@ -1509,6 +1599,17 @@
     }
     if (action === 'add-custom') return showCustomItemForm();
     if (action === 'entry') return openEntry(button.dataset.id);
+    if (action === 'view-photo') {
+      const photos = await store.getPhotos(button.dataset.id);
+      if (lockEnabled && Date.now() >= unlockedUntil) {
+        lockCollection();
+        return;
+      }
+      const photo = photos.find(item => item.side === button.dataset.side);
+      if (!photo) throw new Error('This photo is no longer available.');
+      show(`${photo.side === 'front' ? 'Front' : 'Back'} photo`, 'Vault', `<img class="pc-photo-large" src="${escapeHtml(photo.data)}" alt="${escapeHtml(photo.side)} photo"><div class="pc-actions"><button type="button" data-pc-action="entry" data-id="${escapeHtml(button.dataset.id)}">Back to item</button></div>`);
+      return;
+    }
     if (action === 'clear-filter') {
       collectionFilter = null;
       updateCollectionFilterView();
@@ -1520,6 +1621,12 @@
       try { await exportBackup(); } catch (error) { show('Vault backup', 'Export failed', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`); }
       return;
     }
+    if (action === 'snooze-export') {
+      const state = getBackupReminder();
+      state.snoozedUntil = Date.now() + BACKUP_REMINDER_INTERVAL;
+      saveBackupReminder();
+      return renderOverview();
+    }
     if (action === 'select-import') {
       const input = document.querySelector('[data-pc-import]');
       if (input) input.click();
@@ -1529,7 +1636,7 @@
     if (action === 'batch') return showBatch(button.dataset.id);
     if (action === 'edit' || action === 'duplicate') {
       const entry = entries.find((item) => item.id === button.dataset.id);
-      if (entry) showRecordForm([entry], entry, action);
+      if (entry) return showRecordForm([entry], entry, action);
       else throw new Error('This Vault entry no longer exists.');
       return;
     }
@@ -1855,7 +1962,7 @@
     try {
       await loadCollection();
       pendingBasket = root.getBasketCollectionItems();
-      showRecordForm(pendingBasket, null, 'record');
+      await showRecordForm(pendingBasket, null, 'record');
     } catch (error) {
       show('Record Basket as Owned', 'Could not load', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>`);
     }

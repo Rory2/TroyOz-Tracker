@@ -4,7 +4,8 @@
   root.CollectionCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const FORMAT = 'precious-metals-collection';
-  const VERSION = 1;
+  const VERSION = 2;
+  const MAX_PHOTO_DATA_LENGTH = 200 * 1024 * 1024;
   const FORMS = ['loose', 'cardboard-flip', 'capsule', 'roll', 'tube', 'assay-card', 'combi-strip', 'combi-sheet', 'graded-holder', 'other'];
   const PACKAGE_CONDITIONS = ['intact', 'opened', 'damaged', 'unknown'];
   const ITEM_CONDITIONS = ['Unknown', 'Uncirculated / BU', 'Proof', 'About Uncirculated', 'Extremely Fine', 'Very Fine', 'Fine', 'Good', 'Circulated', 'Damaged', 'Other'];
@@ -989,9 +990,37 @@
     return true;
   }
 
+  function validatePhotos(photos, entryIds) {
+    if (!Array.isArray(photos)) throw new TypeError('Photos must be an array.');
+    if (photos.length > 20000) throw new RangeError('Photos exceed the supported Vault size.');
+    const seen = new Set();
+    let totalLength = 0;
+    return photos.map((photo) => {
+      if (!isObject(photo) || typeof photo.entryId !== 'string' || !photo.entryId.trim() ||
+        (photo.side !== 'front' && photo.side !== 'back') || typeof photo.data !== 'string' ||
+        photo.data.length > 1000000 ||
+        !/^data:image\/jpeg;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/.test(photo.data)) {
+        throw new TypeError('Vault contains an invalid photo or JPEG data URL.');
+      }
+      totalLength += photo.data.length;
+      if (totalLength > MAX_PHOTO_DATA_LENGTH) throw new RangeError('Photos exceed the 200 MiB aggregate limit.');
+      if (!entryIds.has(photo.entryId)) throw new TypeError('Photo refers to a missing entry.');
+      const key = JSON.stringify([photo.entryId, photo.side]);
+      if (seen.has(key)) throw new TypeError('Vault contains duplicate photos.');
+      seen.add(key);
+      return { entryId: photo.entryId, side: photo.side, data: photo.data };
+    });
+  }
+
   function validateBackup(backup) {
-    if (!isObject(backup) || backup.format !== FORMAT || backup.version !== VERSION) {
+    if (!isObject(backup) || backup.format !== FORMAT || (backup.version !== 1 && backup.version !== VERSION)) {
       throw new TypeError('Unsupported Vault backup format or version.');
+    }
+    if (backup.version === 1 && Object.prototype.hasOwnProperty.call(backup, 'photos')) {
+      throw new TypeError('Version 1 backups cannot contain photos.');
+    }
+    if (backup.version === VERSION && !Array.isArray(backup.photos)) {
+      throw new TypeError('Version 2 backups must include a photos array.');
     }
     if (!Array.isArray(backup.entries) || !Array.isArray(backup.batches)) throw new TypeError('Backup must include entries and batches arrays.');
     if (backup.entries.length > 10000 || backup.batches.length > 10000) throw new RangeError('Backup exceeds the supported Vault size.');
@@ -1029,8 +1058,9 @@
     if (entries.some((entry) => entry.batchId && batchMembership.get(entry.id) !== entry.batchId)) {
       throw new TypeError('Backup entry and batch membership do not match.');
     }
-    return { format: FORMAT, version: VERSION, entries, batches };
+    const photos = validatePhotos(backup.version === 1 ? [] : backup.photos, entryIds);
+    return { format: FORMAT, version: VERSION, entries, batches, photos };
   }
 
-  return { FORMAT, VERSION, FORMS, PACKAGE_CONDITIONS, ITEM_CONDITIONS, FINENESS_PRESETS, displayCategory, canonicalCategory, catalogClassifications, retailProfile, catalogRetailRange, formatCatalogRetailRange, splitLooseEntry, parseFineness, formatCurrency, roundRetailEstimate, formatRetailEstimate, weightToOzt, parseGrossWeight, validateEntry, calculateHoldings, matchesCollectionFilter, validateBackup };
+  return { FORMAT, VERSION, MAX_PHOTO_DATA_LENGTH, FORMS, PACKAGE_CONDITIONS, ITEM_CONDITIONS, FINENESS_PRESETS, displayCategory, canonicalCategory, catalogClassifications, retailProfile, catalogRetailRange, formatCatalogRetailRange, splitLooseEntry, parseFineness, formatCurrency, roundRetailEstimate, formatRetailEstimate, weightToOzt, parseGrossWeight, validateEntry, validatePhotos, calculateHoldings, matchesCollectionFilter, validateBackup };
 });

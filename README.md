@@ -55,8 +55,9 @@ Budget Bid is the maximum item price before shipping that keeps the item price p
 Run the dependency-free valuation and backup-schema tests with:
 
 ```bash
-node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js tests/collection-ui.test.js
+node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js tests/collection-ui.test.js tests/collection-store.test.js
 ```
+The photo and IndexedDB browser test requires Chrome or Edge and Node's `WebSocket`; it is skipped when either is unavailable. Set `CHROME_BIN` to use a browser in another location.
 
 ---
 
@@ -80,6 +81,10 @@ node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-
 The Vault is stored locally in the browser's IndexedDB database and is separate from the basket's saved UI state. Choose **Record as Owned** from the basket to confirm the actual quantity, form, package condition, and per-item or per-package cost. Checked lines are removed from the saved basket only after the Vault save succeeds; unchecked lines remain. You can also use **Add custom item** in the Vault to record items that are not in the catalog.
 
 From an item's details, choose **Duplicate** to create a separate entry with its existing details. Copied serial and certification numbers are highlighted for review. The optional device lock restarts its five-minute inactivity timer while you interact with the Vault.
+
+Add optional front and back photos when editing an entry or adding a custom item. Choose an image using the device's camera or file picker, adjust the crop or keep the full photo, then choose **Use photo** and save the entry. Photos are resized and stored in the local Vault; duplicates start without photos. Source photos must be at most 20 MiB, and the Vault supports up to 200 MiB of encoded photo data. iPhone photo features have not yet been tested. Photos are included in Vault backups, which can be large; imports are limited to 250 MiB and version 1 backups without photos remain supported. An occasional reminder appears in the Vault when changes need backing up. An export starts a download but cannot confirm that the file was saved.
+
+Vault photos are stored in browser-managed site data, not automatically in your photo library. Clearing site data can remove them, and a camera photo is not guaranteed to be kept separately by the phone. Keep a backup somewhere safe. The device lock does not encrypt photos or backups.
 
 Open Vault with the Vault pill. The heading shows a person and the round or bar symbols represented in the Vault; owned-item rows also show their corresponding symbols. An unspecified Bar / Round type shows both symbols, and items without shape details use the catalog's round default. Melt uses the current silver and gold spot prices and recorded fineness where available; purchase cost and optional retail values remain separate. Category totals are stacked by metal and expand through family, type, and variant, with the selected metal above its owned items. Rows show counts, total melt, total paid, and the sum of retail estimate midpoints. Retail is green or red against paid cost; incomplete estimates are marked Partial and remain neutral. The ratio basis can be changed from the ratio bar. Custom items support troy ounces or grams, common fractional shortcuts, and gross weights to five decimal places. Slab details appear only when the item form is set to **Slabbed**; **Original** is available as a package / holder condition. The four Vault totals share a compact dashboard panel, with Import and Export controls below the disclaimer.
 
