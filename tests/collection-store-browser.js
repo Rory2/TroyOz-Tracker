@@ -157,6 +157,7 @@
     const source = document.createElement('canvas');
     source.width = 1000;
     source.height = 800;
+    source.getContext('2d').fillStyle = '#ff0000';
     source.getContext('2d').fillRect(0, 0, source.width, source.height);
     const image = await new Promise((resolve) => source.toBlob(resolve, 'image/png'));
     const selection = new DataTransfer();
@@ -178,8 +179,16 @@
     const shape = form.querySelector('[data-photo-shape]');
     const width = form.querySelector('[data-photo-width]');
     const preview = form.querySelector('[data-photo-canvas]');
+    const previewCorner = preview.getContext('2d').getImageData(0, 0, 1, 1).data;
+    if (previewCorner[0] < 240) throw new Error('Slab crop unexpectedly masked the image.');
+    shape.value = 'full';
+    shape.dispatchEvent(new Event('change', { bubbles: true }));
+    equal([preview.width, preview.height], [600, 480], 'full photo retains the image aspect ratio');
+    if (preview.getContext('2d').getImageData(0, 0, 1, 1).data[0] < 240) throw new Error('Full photo unexpectedly masked the image.');
     shape.value = 'coin';
     shape.dispatchEvent(new Event('change', { bubbles: true }));
+    const coinCorner = preview.getContext('2d').getImageData(0, 0, 1, 1).data;
+    if (coinCorner[0] > 20 || coinCorner[1] > 20 || coinCorner[2] > 25) throw new Error('Coin preview did not mask the corner.');
     width.value = '80';
     width.dispatchEvent(new Event('input', { bubbles: true }));
     equal(preview.width, 600, 'coin crop scales immediately on a landscape photo');
@@ -208,6 +217,39 @@
     equal(staged.length, 1, 'photo staged');
     equal(staged[0].side, 'front', 'front photo staged');
     if (!staged[0].data.startsWith('data:image/jpeg;base64,')) throw new Error('Photo was not converted to JPEG.');
+    const samplePhoto = async (data) => {
+      const saved = new Image();
+      await new Promise((resolve, reject) => {
+        saved.onload = resolve;
+        saved.onerror = reject;
+        saved.src = data;
+      });
+      const sample = document.createElement('canvas');
+      sample.width = saved.naturalWidth;
+      sample.height = saved.naturalHeight;
+      const context = sample.getContext('2d');
+      context.drawImage(saved, 0, 0);
+      return {
+        corner: context.getImageData(0, 0, 1, 1).data,
+        center: context.getImageData(Math.floor(sample.width / 2), Math.floor(sample.height / 2), 1, 1).data
+      };
+    };
+    const rectangle = await samplePhoto(staged[0].data);
+    if (rectangle.corner[0] < 220) throw new Error('Rectangle crop unexpectedly masked the image.');
+    const secondSelection = new DataTransfer();
+    secondSelection.items.add(new File([image], 'photo-again.png', { type: 'image/png' }));
+    input.files = secondSelection.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 100 && form.querySelector('[data-photo-crop]').hidden; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (form.querySelector('[data-photo-crop]').hidden) throw new Error('Second photo crop did not open.');
+    shape.value = 'coin';
+    shape.dispatchEvent(new Event('change', { bubbles: true }));
+    form.querySelector('[data-photo-use]').click();
+    const coin = await samplePhoto(CollectionPhoto.getPhotos(form, 'v1')[0].data);
+    if (coin.corner[0] > 25 || coin.corner[1] > 25 || coin.corner[2] > 30) throw new Error('Saved coin corner was not dark.');
+    if (coin.center[0] < 220) throw new Error('Saved coin center was masked.');
     form.querySelector('[data-photo-remove="front"]').click();
     equal(CollectionPhoto.getPhotos(form, 'v1'), [], 'remove clears staged photo');
     form.remove();

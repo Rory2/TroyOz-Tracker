@@ -16,9 +16,9 @@
       </div>
       <div class="pc-photo-crop" data-photo-crop hidden>
         <h4>Adjust photo</h4>
-        <p class="pc-note">Only the resized crop will be saved in the Vault. Keep the original separately if needed.</p>
+        <p class="pc-note">Only the resized crop will be saved. Coin crops replace the area outside the circle with a dark background. Keep the original separately if needed.</p>
         <label>Crop shape <select data-photo-shape>
-          <option value="coin">Coin (square)</option><option value="slab">Slab / assay</option>
+          <option value="coin">Coin (circle)</option><option value="slab">Slab / assay</option>
           <option value="rectangle">Adjustable rectangle</option><option value="full">Full photo</option>
         </select></label>
         <div class="pc-photo-preview"><canvas data-photo-canvas aria-label="Crop preview"></canvas><span data-photo-guide aria-hidden="true" hidden></span></div>
@@ -85,8 +85,15 @@
       target.height = Math.max(1, Math.round(b.sh * scale));
       const context = target.getContext('2d');
       if (!context) throw new Error('Photo processing is unavailable in this browser.');
-      context.fillStyle = '#fff';
+      context.fillStyle = shape.value === 'coin' ? '#04070d' : '#fff';
       context.fillRect(0, 0, target.width, target.height);
+      if (shape.value === 'coin') {
+        context.beginPath();
+        context.arc(target.width / 2, target.height / 2, Math.min(target.width, target.height) * 0.47, 0, Math.PI * 2);
+        context.clip();
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, target.width, target.height);
+      }
       context.drawImage(state.image, b.sx, b.sy, b.sw, b.sh, 0, 0, target.width, target.height);
     }
     function refreshCrop() {

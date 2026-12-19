@@ -84,7 +84,7 @@ The overview groups holdings by metal and category and shows melt, cost, and opt
 
 ### Photos
 
-Add optional front and back photos when editing an entry or adding a custom item. Choose a camera or file image, adjust the crop or use the full photo, select **Use photo**, and save the entry. Only the resized crop is stored; duplicates do not copy photos. Source images are limited to 20 MiB and the Vault to 200 MiB of encoded photo data.
+Add optional front and back photos when editing an entry or adding a custom item. Choose a camera or file image, adjust the crop or use the full photo, select **Use photo**, and save the entry. Coin crops permanently replace the area outside the circle with a dark background; slab and rectangular crops retain their rectangular shape. Only the resized crop is stored; duplicates do not copy photos. Owned-item rows show the front photo, or the back if no front is available. Source images are limited to 20 MiB and the Vault to 200 MiB of encoded photo data.
 
 Photos are browser-managed site data, not guaranteed copies in your phone's photo library. Clearing site data can delete them. Keep originals and backups separately. **iPhone photo features have not yet been tested.**
 

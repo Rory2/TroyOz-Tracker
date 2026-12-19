@@ -1890,6 +1890,19 @@ body:not(.logo-on) #lst {
     border-left: 3px solid #fbbf24
 }
 
+.pc-entry-thumbnail {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+    background: #04070d;
+    border-radius: 5px
+}
+
+.pc-entry-thumbnail[hidden] {
+    display: none
+}
+
 .pc-entry-main {
     min-width: 0;
     display: flex;

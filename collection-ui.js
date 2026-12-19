@@ -70,6 +70,8 @@
   let categoryExpanded = false;
   let worker = null;
   let detailTransition = null;
+  let thumbnailObserver = null;
+  let thumbnailGeneration = 0;
   let requestId = 0;
   let lockEnabled = false;
   let lockStateError = null;
@@ -293,10 +295,14 @@
     }
     const modal = document.getElementById('lpm');
     const collectionTitle = title === 'Vault';
-    const shapes = collectionTitle && badge !== 'Loading' && badge !== 'Storage error'
-      ? ['round', 'bar'].filter((shape) => entries.some((entry) => root.getCollectionItemShapes(entry).includes(shape))) : [];
+    const shapeIcons = collectionTitle && badge !== 'Loading' && badge !== 'Storage error'
+      ? ['silver', 'gold'].map((metal) => {
+        const shapes = ['round', 'bar'].filter((shape) => entries.some((entry) =>
+          entry.metal === metal && root.getCollectionItemShapes(entry).includes(shape)));
+        return shapes.length ? `<span class="pc-item-icons ${metal === 'gold' ? 'is-au' : 'is-ag'}">${root.renderCollectionShapes(shapes)}</span>` : '';
+      }).join('') : '';
     const heading = collectionTitle
-      ? `<span class="pc-item-heading"><span class="pc-item-icons pc-collection-icons" aria-hidden="true"><svg class="pc-person-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="4.5" r="3"></circle><path d="M2 14c0-3.1 2.7-5 6-5s6 1.9 6 5v1H2z"></path></svg>${root.renderCollectionShapes(shapes)}</span><span>Vault</span></span>`
+      ? `<span class="pc-item-heading"><span class="pc-item-icons pc-collection-icons" aria-hidden="true"><svg class="pc-person-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="4.5" r="3"></circle><path d="M2 14c0-3.1 2.7-5 6-5s6 1.9 6 5v1H2z"></path></svg>${shapeIcons}</span><span>Vault</span></span>`
       : title;
     const changingView = !modal.classList.contains('op') || !modal.classList.contains('pc-chrome')
       || document.getElementById('mtt').innerHTML !== heading;
@@ -307,6 +313,7 @@
     const modalCard = document.querySelector('#lpm .mcrd');
     if (changingView) modalCard.scrollTop = 0;
     modalCard.classList.toggle('pc-modal', collectionTitle);
+    startEntryThumbnails();
     if ((changingView || leavingDetail) && modalContent.animate && !(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       detailTransition = modalContent.animate(
         [{ opacity: 0.9, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -331,6 +338,7 @@
     clearTimeout(lockTimer);
     lockTimer = null;
     unlockedUntil = 0;
+    stopEntryThumbnails();
     const modal = document.getElementById('lpm');
     if (modal.classList.contains('op') && modal.classList.contains('pc-chrome') && !modalContent.querySelector('.pc-lock')) {
       const content = document.createDocumentFragment();
@@ -394,6 +402,7 @@
       document.documentElement.classList.add('pc-open');
       modal.querySelector('.mcrd').classList.toggle('pc-modal', view.collection);
       modal.querySelector('.mcrd').scrollTop = view.scrollTop;
+      startEntryThumbnails();
     } else if (pendingOpen === 'record') {
       pendingOpen = null;
       await root.openPurchaseRecording();
@@ -446,6 +455,7 @@
     const individual = [entry.issuer, entry.serial ? `Serial: ${entry.serial}` : '', entry.toning].filter(Boolean).join(' · ');
     const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
     return `<button type="button" class="pc-entry ${metalClass}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
+      <img class="pc-entry-thumbnail" data-pc-thumbnail alt="" hidden>
       <span class="pc-entry-main">
         <span class="pc-entry-head"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.renderCollectionShapes(root.getCollectionItemShapes(entry))}</span><b>${escapeHtml(entry.name)}</b></span>
         <span class="pc-entry-meta">${escapeHtml(`${quantity}${packageLabel}${packageCount}${individual ? ` · ${individual}` : ''}`)}</span>
@@ -638,12 +648,77 @@
         <div class="pc-entry-grid-header" aria-hidden="true"><span class="pc-entry-melt">MELT</span><span>/</span><span class="pc-entry-cost">COST</span><span>/</span><span class="pc-entry-retail ${retailStatus}">RETAIL</span></div>
       </div>
       <div class="pc-entry-filter-info"><span>${escapeHtml(labelParts.join(' › '))} · ${filteredEntries.length} ${filteredEntries.length === 1 ? 'holding' : 'holdings'}</span><button type="button" data-pc-action="clear-filter">Clear filter</button></div>
+      <p class="pc-error" data-pc-thumbnail-error role="status" hidden></p>
       ${orderedEntries.length ? orderedEntries.map(entryCard).join('') : '<div class="pc-empty">No holdings match this selection.</div>'}
     </section>`;
   }
 
   function entryResultsMarkup() {
     return `<div data-pc-entry-results>${entryListMarkup()}</div>`;
+  }
+
+  function stopEntryThumbnails() {
+    thumbnailGeneration++;
+    if (thumbnailObserver) thumbnailObserver.disconnect();
+    thumbnailObserver = null;
+  }
+
+  function reportThumbnailError(card, generation, error) {
+    if (generation !== thumbnailGeneration || !card.isConnected) return;
+    console.error('Could not load Vault thumbnail:', error);
+    const message = card.closest('[data-pc-entry-results]').querySelector('[data-pc-thumbnail-error]');
+    message.textContent = `Some photos could not be loaded: ${error.message || error}`;
+    message.hidden = false;
+  }
+
+  async function loadEntryThumbnail(card, generation) {
+    const image = card.querySelector('[data-pc-thumbnail]');
+    if (!image || image.hasAttribute('src')) return;
+    try {
+      const photos = await store.getPhotos(card.dataset.id);
+      if (generation !== thumbnailGeneration || !card.isConnected) return;
+      if (lockEnabled && Date.now() >= unlockedUntil) {
+        lockCollection();
+        return;
+      }
+      const photo = photos.find((item) => item.side === 'front') || photos.find((item) => item.side === 'back');
+      if (photo) {
+        image.onerror = () => {
+          image.hidden = true;
+          reportThumbnailError(card, generation, new Error('The saved photo could not be displayed.'));
+        };
+        image.src = photo.data;
+        image.hidden = false;
+      }
+    } catch (error) {
+      reportThumbnailError(card, generation, error);
+    }
+  }
+
+  function startEntryThumbnails() {
+    stopEntryThumbnails();
+    const results = modalContent.querySelector('[data-pc-entry-results]');
+    if (!results) return;
+    const cards = results.querySelectorAll('.pc-entry');
+    const generation = thumbnailGeneration;
+    if (root.IntersectionObserver) {
+      const observer = new root.IntersectionObserver((changes) => {
+        changes.forEach((change) => {
+          if (!change.isIntersecting) return;
+          observer.unobserve(change.target);
+          loadEntryThumbnail(change.target, generation);
+        });
+      }, { root: document.querySelector('#lpm .mcrd'), rootMargin: '100px' });
+      thumbnailObserver = observer;
+      cards.forEach((card) => observer.observe(card));
+    } else {
+      (async () => {
+        for (const card of cards) {
+          if (generation !== thumbnailGeneration) break;
+          await loadEntryThumbnail(card, generation);
+        }
+      })();
+    }
   }
 
   function entryMatchesFilter(entry, filter) {
@@ -693,7 +768,10 @@
     if (categoryList) categoryList.classList.toggle('has-selection', !!collectionFilter);
     syncCategoryOrder();
     const results = document.querySelector('[data-pc-entry-results]');
-    if (results) results.innerHTML = entryListMarkup();
+    if (results) {
+      results.innerHTML = entryListMarkup();
+      startEntryThumbnails();
+    }
   }
 
   async function openPersonalCollection() {
@@ -1286,6 +1364,10 @@
         ${grossWeight == null ? '' : detailRow('Total gross weight', detailWeight(grossWeight))}
         ${detailRow('Total fine weight', resultRow ? detailWeight(resultRow.fineOzt) : 'Unavailable')}
       </div>
+      ${entry.form === 'assay-card' || entry.assay.issuer || entry.assay.serial ? `<div class="pc-detail-section-title">Assay / card</div><div class="pc-detail-grid">${detailRow('Assay issuer', entry.assay.issuer)}${detailRow('Assay serial / number', entry.assay.serial)}</div>` : ''}
+      ${entry.form === 'graded-holder' || entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-section-title">Grading</div><div class="pc-detail-grid">${detailRow('Grading service', entry.grading.service)}${detailRow('Grade', entry.grading.grade)}${detailRow('Certification / label ID', entry.grading.labelId, true)}</div>` : ''}
+      <div class="pc-detail-section-title">Issuer / serial</div><div class="pc-detail-grid">${detailRow('Issuer', entry.issuer)}${detailRow('Serial number', entry.serial)}</div>
+      <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
       <div class="pc-detail-section-title">Purchase &amp; retail</div>
       <div class="pc-detail-grid">
         ${detailRow(`Cost per ${unitLabel}`, currency(entry.purchaseCostPerUnit))}
@@ -1298,10 +1380,6 @@
         ${entry.collectorValueAsOf ? detailRow('Estimate date', entry.collectorValueAsOf) : ''}
       </div>
       ${resultRow && resultRow.retailSource === 'profile' ? '<p class="pc-note">Based on a common-issue profile; collectible and graded values may differ.</p>' : ''}
-      ${entry.form === 'assay-card' || entry.assay.issuer || entry.assay.serial ? `<div class="pc-detail-section-title">Assay / card</div><div class="pc-detail-grid">${detailRow('Assay issuer', entry.assay.issuer)}${detailRow('Assay serial / number', entry.assay.serial)}</div>` : ''}
-      ${entry.form === 'graded-holder' || entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-section-title">Grading</div><div class="pc-detail-grid">${detailRow('Grading service', entry.grading.service)}${detailRow('Grade', entry.grading.grade)}${detailRow('Certification / label ID', entry.grading.labelId, true)}</div>` : ''}
-      <div class="pc-detail-section-title">Issuer / serial</div><div class="pc-detail-grid">${detailRow('Issuer', entry.issuer)}${detailRow('Serial number', entry.serial)}</div>
-      <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
       ${photos.length ? `<div class="pc-detail-section-title">Photos</div><div class="pc-photo-slots">${photos.map(photo => `<button type="button" class="pc-photo-view" data-pc-action="view-photo" data-id="${escapeHtml(entry.id)}" data-side="${escapeHtml(photo.side)}"><img src="${escapeHtml(photo.data)}" alt="${escapeHtml(photo.side)} photo"><span>${photo.side === 'front' ? 'Front' : 'Back'}</span></button>`).join('')}</div>` : ''}
       <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" data-pc-action="duplicate" data-id="${escapeHtml(entry.id)}">Duplicate</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button></div>
       <div class="pc-detail-pagination"><button type="button" data-pc-action="entry" data-id="${escapeHtml(previous ? previous.id : '')}"${previous ? '' : ' disabled'}>← Previous</button><span>Swipe to browse<br>${index + 1} of ${ordered.length}</span><button type="button" data-pc-action="entry" data-id="${escapeHtml(next ? next.id : '')}"${next ? '' : ' disabled'}>Next →</button></div>

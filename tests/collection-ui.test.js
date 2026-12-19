@@ -42,6 +42,7 @@ function harness() {
   };
   const saved = [];
   const shown = [];
+  const errors = [];
   const local = new Map();
   const window = {
     CollectionCore: core,
@@ -51,7 +52,8 @@ function harness() {
     crypto: { randomUUID: () => String(++nextId) },
     addEventListener() {},
     bindHold(target, callback) { target.addEventListener('hold', callback); },
-    renderCollectionShapes: () => '',
+    getCollectionItemShapes: entry => entry.shapes || [],
+    renderCollectionShapes: shapes => shapes.map(shape => `<i>${shape}</i>`).join(''),
     shwM(title) { shown.push(title); },
     localStorage: {
       getItem(key) { return local.get(key) || null; },
@@ -63,7 +65,7 @@ function harness() {
     static now() { return now; }
   }
   const context = vm.createContext({
-    window, document, Date: ClockDate, console, lpF: false,
+    window, document, Date: ClockDate, console: { ...console, error: (...args) => errors.push(args) }, lpF: false,
     setTimeout(fn, delay) { const id = ++nextId; timers.set(id, { fn, at: now + delay }); return id; },
     clearTimeout(id) { timers.delete(id); }
   });
@@ -80,11 +82,18 @@ function harness() {
     getChange() { return getBackupReminder().change; },
     finishExport: noteExportStarted,
     save: saveRecord,
+    show,
+    entryCard,
+    detailsMarkup,
+    loadEntryThumbnail,
+    getThumbnailGeneration() { return thumbnailGeneration; },
+    stopEntryThumbnails,
+    setValuationRows(rows) { valuationRows = new Map(rows.map(row => [row.id, row])); },
     skipOverview() { renderOverview = async () => {}; }
   }; })(window);`);
   vm.runInContext(source, context);
   return {
-    hooks: window.testHooks, saved, shown, document, classes, get,
+    hooks: window.testHooks, saved, shown, errors, document, classes, get, store: window.CollectionStore,
     advance(ms) {
       now += ms;
       for (const [id, timer] of [...timers]) {
@@ -93,6 +102,86 @@ function harness() {
     }
   };
 }
+
+test('Vault header displays each owned shape in its own metal color', () => {
+  const app = harness();
+  app.hooks.setEntries([
+    { metal: 'silver', shapes: ['round'] },
+    { metal: 'silver', shapes: ['round'] },
+    { metal: 'gold', shapes: ['round', 'bar'] }
+  ]);
+  app.hooks.show('Vault', '3 entries', '');
+  assert.match(app.shown[0], /pc-item-icons is-ag"><i>round<\/i><\/span>/);
+  assert.match(app.shown[0], /pc-item-icons is-au"><i>round<\/i><i>bar<\/i><\/span>/);
+});
+
+test('owned-item thumbnails prefer front, fall back to back, and ignore stale results', async () => {
+  const app = harness();
+  const image = { hidden: true, hasAttribute(name) { return name === 'src' && !!this.src; } };
+  const message = { hidden: true, textContent: '' };
+  const card = {
+    dataset: { id: 'one' }, isConnected: true,
+    querySelector() { return image; },
+    closest() { return { querySelector() { return message; } }; }
+  };
+  app.store.getPhotos = async () => [{ side: 'back', data: 'back' }, { side: 'front', data: 'front' }];
+  await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
+  assert.equal(image.src, 'front');
+  assert.equal(image.hidden, false);
+  image.onerror();
+  assert.equal(image.hidden, true);
+  assert.match(message.textContent, /could not be displayed/);
+  assert.equal(app.errors.length, 1);
+  message.hidden = true;
+  delete image.src;
+  image.hidden = true;
+  app.store.getPhotos = async () => [{ side: 'back', data: 'back' }];
+  await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
+  assert.equal(image.src, 'back');
+  delete image.src;
+  image.hidden = true;
+  app.store.getPhotos = async () => [];
+  await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
+  assert.equal(image.hidden, true);
+  assert.equal(image.src, undefined);
+  app.store.getPhotos = async () => { throw new Error('Storage unavailable'); };
+  await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
+  assert.match(message.textContent, /Storage unavailable/);
+  assert.equal(message.hidden, false);
+  let resolve;
+  app.store.getPhotos = () => new Promise(done => { resolve = done; });
+  const pending = app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
+  app.hooks.stopEntryThumbnails();
+  resolve([{ side: 'front', data: 'stale' }]);
+  await pending;
+  assert.equal(image.src, undefined);
+  assert.equal(image.hidden, true);
+});
+
+test('item details place purchase information immediately before photos and keep value classes', () => {
+  const app = harness();
+  const entry = {
+    id: 'one', name: 'Silver coin', metal: 'silver', category: '', type: '', variant: '',
+    form: 'loose', quantity: 1, unitsPerPackage: 1, fineOztPerPiece: 1,
+    grossOztPerPiece: null, purchaseCostPerUnit: 40, purchaseDate: '', collectorValuePerUnit: 50,
+    packageCondition: 'unknown', condition: '', description: '', issuer: '', serial: '', toning: '',
+    assay: { issuer: '', serial: '' }, grading: { service: '', grade: '', labelId: '' },
+    batchId: null, createdAt: '2025-01-15T00:00:00.000Z'
+  };
+  const row = { id: 'one', melt: 35, fineOzt: 1, cost: 40, retailValue: 50, retailLow: 50, retailHigh: 50, retailSource: 'manual' };
+  app.hooks.setEntries([entry]);
+  app.hooks.setValuationRows([row]);
+  const details = app.hooks.detailsMarkup(entry, row, [{ side: 'front', data: 'photo' }]);
+  assert.ok(details.indexOf('Notes') < details.indexOf('Purchase &amp; retail'));
+  assert.ok(details.indexOf('Purchase &amp; retail') < details.indexOf('>Photos</div>'));
+  assert.match(details, /<span>Current melt<\/span>/);
+  assert.match(details, /<span>Purchase cost<\/span>/);
+  const card = app.hooks.entryCard(entry);
+  assert.match(card, /pc-entry-thumbnail/);
+  assert.match(card, /pc-entry-melt/);
+  assert.match(card, /pc-entry-cost/);
+  assert.match(card, /pc-entry-retail is-ahead/);
+});
 
 test('photo backup reminder appears after the first photo and again after later changes', () => {
   const app = harness();
