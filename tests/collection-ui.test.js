@@ -107,6 +107,7 @@ function harness() {
     detailsMarkup,
     categoryShapeIndex,
     categoryShapeIcons,
+    breakdownNodeMarkup,
     loadEntryThumbnail,
     navigateToEntry,
     writeItemHistory,
@@ -161,6 +162,25 @@ test('category icons reflect only shapes in each matching metal, type and varian
   assert.doesNotMatch(icons({ metal: 'silver', category: 'Bullion', type: 'Round' }), /<i>bar<\/i>/);
   assert.match(icons({ metal: 'gold', category: 'Bullion' }), /is-au"[^>]*><i>bar<\/i>/);
   assert.match(icons({ metal: 'other', category: 'Uncategorized' }), /is-other"[^>]*><i>round<\/i>/);
+});
+
+test('category rows group their label with form counts and total fine weight', () => {
+  const app = harness();
+  app.hooks.setEntries([
+    { metal: 'silver', category: 'Bullion', type: 'Round', variant: '', name: 'Round', fineOztPerPiece: 1, shapes: ['round'] }
+  ]);
+  const node = {
+    label: 'Bullion', formCounts: { roll: 1, loose: 2 }, fineOzt: 12.3456,
+    entries: 3, melt: 100, cost: 90, retailValue: 110, retailEntries: 3,
+    automaticRetailEntries: 0, children: []
+  };
+  const index = app.hooks.categoryShapeIndex();
+  const markup = app.hooks.breakdownNodeMarkup(node, 0, 'silver', null, null, index);
+  assert.match(markup, /pc-category-icons[^>]*><i>round<\/i><\/span><span class="pc-category-text"><span class="pc-category-label">Bullion<\/span><small>1 roll - 2 loose · 12\.3456 ozt fine<\/small><\/span>/);
+  const tiny = app.hooks.breakdownNodeMarkup({ ...node, fineOzt: 0.00001 }, 0, 'silver', null, null, index);
+  assert.match(tiny, /&lt;0\.0001 ozt fine/);
+  const zero = app.hooks.breakdownNodeMarkup({ ...node, fineOzt: 0 }, 0, 'silver', null, null, index);
+  assert.match(zero, /0\.0000 ozt fine/);
 });
 
 test('browser history returns photo to item to list and protects an unsaved edit', async () => {

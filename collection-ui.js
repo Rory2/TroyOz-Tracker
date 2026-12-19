@@ -531,6 +531,7 @@
 
   function breakdownNodeMarkup(node, level, metal, category, type, shapeIndex) {
     const counts = formCountSummary(node.formCounts);
+    const weight = node.fineOzt > 0 && node.fineOzt < 0.00005 ? '<0.0001' : node.fineOzt.toFixed(4);
     const value = categoryValues(node);
     const label = escapeHtml(level === 0 ? core.displayCategory(node.label, metal) : node.label);
     const filter = {
@@ -540,7 +541,7 @@
       hasVariant: level === 2,
       variant: level === 2 && !node.unclassified ? node.label : ''
     };
-    const name = `<span class="pc-category-name">${categoryShapeIcons(shapeIndex, filter)}<span class="pc-category-label">${label}</span><small>${escapeHtml(counts)}</small></span>`;
+    const name = `<span class="pc-category-name">${categoryShapeIcons(shapeIndex, filter)}<span class="pc-category-text"><span class="pc-category-label">${label}</span><small>${escapeHtml(`${counts} · ${weight} ozt fine`)}</small></span></span>`;
     const filterLevel = level === 0 ? 'category' : level === 1 ? 'type' : 'variant';
     const selected = filterMatches(collectionFilter, filter);
     const filterAttrs = filterAttributes(filter, filterLevel);
