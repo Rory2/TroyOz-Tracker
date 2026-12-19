@@ -551,6 +551,38 @@
         $('lpm').classList.remove('op', 'bsk-m', 'pc-chrome');
         document.documentElement.classList.remove('pc-open') }
 
+    function openIphoneInstall() {
+        shwM('Install on iPhone', 'Simple steps', `<div class="install-help">
+            <ol>
+                <li>If this page opened inside Messages, tap <b>Copy link</b> below.</li>
+                <li>If you copied the link, open <b>Safari</b>, paste it in the address bar, and go to it. Otherwise, stay in Safari.</li>
+                <li>In Safari, tap <b>Share</b> (the square with an arrow). You may need to tap <b>…</b> first.</li>
+                <li>Scroll down and tap <b>Add to Home Screen</b>. If shown, turn on <b>Open as Web App</b>, then tap <b>Add</b>.</li>
+            </ol>
+            <label for="install-link">App link</label>
+            <input id="install-link" type="text" readonly>
+            <button type="button" onclick="copyInstallLink()">Copy link</button>
+            <p id="install-copy-status" role="status" aria-live="polite"></p>
+            <p>Already using the Vault in your browser? Export a backup first; the installed app may have separate Vault data.</p>
+        </div>`);
+        $('install-link').value = new URL('./', window.location.href).href;
+    }
+
+    async function copyInstallLink() {
+        const status = $('install-copy-status');
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            status.textContent = 'Copy is unavailable. Touch and hold the app link above, then choose Copy.';
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText($('install-link').value);
+            status.textContent = 'Link copied. Open Safari and paste it into the address bar.';
+        } catch (error) {
+            console.error('Could not copy the app link:', error);
+            status.textContent = 'Could not copy the link. Touch and hold the app link above, then choose Copy.';
+        }
+    }
+
     function opnSearch() {
         shwM('Search catalog', 'Silver & Gold', '<label class="catalog-search-label" for="catalog-search">Find a coin or bar</label><input id="catalog-search" class="catalog-search-input" type="search" autocomplete="off" placeholder="Name, country, or metal"><div id="catalog-search-results" class="catalog-search-results" aria-live="polite"></div>');
         const input = $('catalog-search'),

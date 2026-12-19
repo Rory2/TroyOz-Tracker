@@ -55,6 +55,71 @@ body {
     min-height: 100vh
 }
 
+.install-help-entry {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px
+}
+
+.install-help-entry button,
+.install-help button {
+    padding: 9px 12px;
+    border: 1px solid var(--ab);
+    border-radius: 7px;
+    background: var(--s2);
+    color: var(--tp);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer
+}
+
+@media (display-mode: standalone) {
+    .install-help-entry {
+        display: none
+    }
+}
+
+.install-help {
+    font-size: 15px;
+    line-height: 1.5;
+    user-select: text;
+    -webkit-user-select: text
+}
+
+.install-help ol {
+    padding-left: 1.5em
+}
+
+.install-help li {
+    margin-bottom: 10px
+}
+
+.install-help label {
+    display: block;
+    font-weight: 700
+}
+
+.install-help input {
+    width: 100%;
+    margin: 4px 0 8px;
+    padding: 9px;
+    border: 1px solid var(--ab);
+    border-radius: 6px;
+    background: var(--s2);
+    color: var(--tp);
+    font: inherit
+}
+
+.install-help p {
+    margin: 10px 0;
+    color: var(--ts)
+}
+
+.install-help #install-copy-status:not(:empty) {
+    color: var(--tp)
+}
+
 /*==HDR==*/
 .hdr {
     position: relative;
@@ -1649,15 +1714,6 @@ body:not(.logo-on) #lst {
     color: #fbbf24
 }
 
-.gsr[role="button"] {
-    cursor: pointer
-}
-
-.gsr[role="button"]:focus-visible {
-    outline: 2px solid var(--ac);
-    outline-offset: 3px
-}
-
 .pc-summary {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1767,7 +1823,7 @@ body:not(.logo-on) #lst {
 }
 
 .pc-actions button {
-    flex: 1 1 110px;
+    flex: 0 1 auto;
     min-height: 34px;
     padding: 7px 9px;
     border: 1px solid var(--ab);
@@ -2556,6 +2612,12 @@ body:not(.logo-on) #lst {
 
 .pc-field input:disabled {
     opacity: .55
+}
+
+.pc-field input.pc-copied-identifier {
+    border-color: #fbbf24;
+    background: rgba(251, 191, 36, .12);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, .18)
 }
 
 .pc-expand {

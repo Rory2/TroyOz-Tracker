@@ -34,6 +34,8 @@
 2. Tap the **Share** button (iOS) or **Menu (`⋮`)** (Android) and select **Add to Home Screen** / **Install App**.
 3. Launch **Troy-O'z Tracker** directly from your home screen in full-screen standalone mode.
 
+If the link opens inside Messages on iPhone, tap **Install on iPhone** in the app for copy-and-paste instructions. Export a Vault backup before switching: browser and installed-app storage may be separate.
+
 ### Option 2: Run Locally
 Because Progressive Web Apps require HTTP/HTTPS to register a Service Worker, serve the repository folder using any lightweight local server:
 
@@ -53,7 +55,7 @@ Budget Bid is the maximum item price before shipping that keeps the item price p
 Run the dependency-free valuation and backup-schema tests with:
 
 ```bash
-node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js
+node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-core.test.js tests/catalog-state.test.js tests/collection-lock.test.js tests/collection-ui.test.js
 ```
 
 ---
@@ -71,14 +73,15 @@ node --test tests/budget-core.test.js tests/app-target.test.js tests/collection-
 | **Coin / Bar Row** | Select item; in Stacker mode, tap the selected row to adjust quantity | **Auction:** Grade Ask (`Auction Calc`)<br>**Stacker:** Open PCGS Coin Guide, where available | **Stacker:** Add or remove item from Basket |
 | **Left Flag / Globe Rail** | Open Roll / Tube multiplier drawer | — | — |
 | **Basket Bar** | **Stacker:** Open editable Basket modal | Clear basket | — |
-| **GSR Pill** | Open Vault | Open Vault | — |
 | **Vault item details** | Previous / Next buttons browse entries | — | Browse previous / next entry |
 
 ## Vault
 
 The Vault is stored locally in the browser's IndexedDB database and is separate from the basket's saved UI state. Choose **Record as Owned** from the basket to confirm the actual quantity, form, package condition, and per-item or per-package cost. Checked lines are removed from the saved basket only after the Vault save succeeds; unchecked lines remain. You can also use **Add custom item** in the Vault to record items that are not in the catalog.
 
-Open Vault with the Vault pill or by tapping or holding the GSR pill. The heading shows a person and the round or bar symbols represented in the Vault; owned-item rows also show their corresponding symbols. An unspecified Bar / Round type shows both symbols, and items without shape details use the catalog's round default. Melt uses the current silver and gold spot prices and recorded fineness where available; purchase cost and optional retail values remain separate. Category totals are stacked by metal and expand through family, type, and variant, with the selected metal above its owned items. Rows show counts, total melt, total paid, and the sum of retail estimate midpoints. Retail is green or red against paid cost; incomplete estimates are marked Partial and remain neutral. The ratio basis can be changed from the ratio bar. Custom items support troy ounces or grams, common fractional shortcuts, and gross weights to five decimal places. Slab details appear only when the item form is set to **Slabbed**; **Original** is available as a package / holder condition. The four Vault totals share a compact dashboard panel, with Import and Export controls below the disclaimer.
+From an item's details, choose **Duplicate** to create a separate entry with its existing details. Copied serial and certification numbers are highlighted for review. The optional device lock restarts its five-minute inactivity timer while you interact with the Vault.
+
+Open Vault with the Vault pill. The heading shows a person and the round or bar symbols represented in the Vault; owned-item rows also show their corresponding symbols. An unspecified Bar / Round type shows both symbols, and items without shape details use the catalog's round default. Melt uses the current silver and gold spot prices and recorded fineness where available; purchase cost and optional retail values remain separate. Category totals are stacked by metal and expand through family, type, and variant, with the selected metal above its owned items. Rows show counts, total melt, total paid, and the sum of retail estimate midpoints. Retail is green or red against paid cost; incomplete estimates are marked Partial and remain neutral. The ratio basis can be changed from the ratio bar. Custom items support troy ounces or grams, common fractional shortcuts, and gross weights to five decimal places. Slab details appear only when the item form is set to **Slabbed**; **Original** is available as a package / holder condition. The four Vault totals share a compact dashboard panel, with Import and Export controls below the disclaimer.
 
 Catalog prices are broad, spot-linked shopping guides, not grade-specific appraisals. In Stacker mode, long-press a coin with a PCGS link to open its series or country guide for more specific research. A guide may not list every date, size or special issue.
 
@@ -90,7 +93,7 @@ Use **Export** for a versioned JSON backup. Imports are validated before writing
 
 Export a backup first, then choose **Enable device lock** in the Vault and follow the device's passkey prompt. A supported browser and HTTPS are required; verification may use biometrics or the device PIN, depending on the device. Setup is separate for each browser or installed app storage. Reload any other open tabs after changing this setting; they retain their previous lock state until reloaded. To turn it off, open the Vault and choose **Disable device lock**, then verify again.
 
-Once enabled, opening the Vault or recording a basket requires verification. Access lasts five minutes; returning focus before it expires starts a fresh five minutes. After expiry, verify again. An unsaved form is kept while the app remains open, but not after a reload or closure.
+Once enabled, opening the Vault or recording a basket requires verification. Access expires after five minutes of inactivity; interaction with the open Vault restarts the timer. After expiry, verify again. An unsaved form is kept while the app remains open, but not after a reload or closure.
 
 This is a privacy screen, **not encryption or protection against someone with access to the browser's stored data**. Keep an exported backup somewhere safe and retain access to your passkey or its provider's recovery options. There is no in-app passkey recovery; clearing site data can also delete the Vault.
 

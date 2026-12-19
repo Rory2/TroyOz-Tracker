@@ -52,28 +52,48 @@ function app(savedState, prices = { silver: 42.07, gold: 3000 }) {
     documentElement: element()
   };
   const window = {
-    CollectionCore, name: '', addEventListener() {}, dispatchEvent() {},
+    CollectionCore, name: '', location: { href: 'https://example.test/TroyOz-Tracker/index.html?from=message' }, addEventListener() {}, dispatchEvent() {},
     getSelection: () => ({ removeAllRanges() {} })
   };
+  const navigator = {};
+  const logger = { ...console, error() {} };
   const context = vm.createContext({
-    window, document, CatalogState, CollectionCore, BudgetCore,
-    navigator: {}, localStorage: storage(local), sessionStorage: storage(new Map()),
+    window, document, navigator, URL, CatalogState, CollectionCore, BudgetCore,
+    localStorage: storage(local), sessionStorage: storage(new Map()),
     fetch: async url => ({ ok: true, json: async () => ({ price: url.endsWith('XAG') ? prices.silver : prices.gold }) }),
     MutationObserver: class { observe() {} },
     Event: class {},
     setInterval() {}, setTimeout() {}, clearTimeout() {},
     alert(message) { throw new Error(message); },
-    console
+    console: logger
   });
   vm.runInContext(fs.readFileSync(require.resolve('../bb-database.js'), 'utf8'), context);
   context.BB = window.BB;
   vm.runInContext(fs.readFileSync(require.resolve('../app.js'), 'utf8'), context);
   return {
     run: source => vm.runInContext(source, context),
-    get,
+    get, navigator,
     saved: () => local.get('bb_v43_state')
   };
 }
+
+test('iPhone install help copies the app link and offers a manual fallback', async () => {
+  const page = app();
+  page.run('openIphoneInstall()');
+  assert.match(page.get('mlst').innerHTML, /Messages/);
+  assert.match(page.get('mlst').innerHTML, /Add to Home Screen/);
+  assert.equal(page.get('install-link').value, 'https://example.test/TroyOz-Tracker/');
+  await page.run('copyInstallLink()');
+  assert.match(page.get('install-copy-status').textContent, /Touch and hold/);
+  let copied;
+  page.navigator.clipboard = { async writeText(value) { copied = value; } };
+  await page.run('copyInstallLink()');
+  assert.equal(copied, 'https://example.test/TroyOz-Tracker/');
+  assert.match(page.get('install-copy-status').textContent, /Link copied/);
+  page.navigator.clipboard.writeText = async () => { throw new Error('Permission denied'); };
+  await page.run('copyInstallLink()');
+  assert.match(page.get('install-copy-status').textContent, /Could not copy.*Touch and hold/);
+});
 
 test('spot offsets track each metal, update budgets, and survive reload', async () => {
   const prices = { silver: 42.07, gold: 3000 };

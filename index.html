@@ -11,20 +11,21 @@
     <link rel="apple-touch-icon" href="./icon-512.png">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" id="mth" content="#04070d">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=105">
+    <link rel="stylesheet" type="text/css" href="styles.css?v=108">
     <title>Troy-O'z Tracker</title>
 </head>
 
 <body id="app">
     <!--==HDR==-->
     <header class="hdr">
-        <div class="gsr" role="button" tabindex="0" aria-label="Open Vault" title="Tap or hold to open Vault"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
+        <div class="gsr"><span>GSR</span><span class="gv" id="gsr">86.2</span></div>
         <div class="tw" id="tw" onclick="if(!lpF)togSplit()">
             <h1 class="ttl">Troy-O'z Tracker</h1>
             <div class="tul"></div>
         </div>
         <button type="button" class="vault" id="vault" aria-label="Open Vault">Vault</button>
     </header>
+    <div class="install-help-entry"><button type="button" onclick="openIphoneInstall()">Install on iPhone</button></div>
     <!--==SPOT==-->
     <div class="sbar">
         <div class="sps">
@@ -92,20 +93,14 @@
             <div class="mlst" id="mlst"></div>
         </div>
     </div>
-    <!--==INSTALL BANNER==-->
-    <div id="instBnr" style="display:none">
-        <span id="instTxt">Install Troy-O'z Tracker app</span>
-        <button id="instBtn" type="button">Install</button>
-        <button id="instCls" type="button" aria-label="Close">✕</button>
-    </div>
     <script src="bb-database.js?v=119"></script>
     <script src="collection-core.js?v=121"></script>
     <script src="catalog-state.js?v=96"></script>
     <script src="collection-store.js?v=76"></script>
     <script src="collection-lock.js?v=2"></script>
     <script src="budget-core.js?v=2"></script>
-    <script src="app.js?v=118"></script>
-    <script src="collection-ui.js?v=120"></script>
+    <script src="app.js?v=119"></script>
+    <script src="collection-ui.js?v=122"></script>
 </body>
 
 </html>

@@ -829,12 +829,23 @@
       <div class="pc-record-heading">${!existing && mode === 'record' ? `<label class="pc-include"><input type="checkbox" name="include-${index}" value="true" checked data-pc-include="${index}" aria-label="Record ${escapeHtml(item.name)} as owned"> Record as owned</label>` : ''}<h3>${escapeHtml(item.name || 'Custom item')}</h3></div><div class="pc-item-sub">${family ? `${escapeHtml(core.displayCategory(family, item.metal))} · ` : ''}${other ? 'Other' : item.metal === 'gold' ? 'Gold' : 'Silver'} · ${escapeHtml(formName(form))}</div>
       <input type="hidden" name="${inputName('catalogItemId')}" value="${escapeHtml(existing ? existing.catalogItemId || '' : item.catalogItemId || '')}">
       ${nameField}${metalField}
+      <div class="pc-detail-section-title">Item details</div>
       <div class="pc-form-grid pc-classification">
         ${familyField}
         ${classificationField('type', 'Type', type, index, typeOptions)}
         ${classificationField('variant', 'Variant / series', variant, index, variantOptions)}
       </div>
+      <div class="pc-form-grid">
+        ${field(inputName('form'), 'Form', form, 'text', formOptions(form))}
+        <label class="pc-field"><span data-pc-quantity-label="${index}">${form === 'loose' ? 'Loose pieces' : 'Number of packages'}</span><input name="${inputName('quantity')}" type="number" min="0" step="1" value="${quantity}"></label>
+        <label class="pc-field"><span data-pc-units-label="${index}">${isLoose ? 'Pieces per package (loose)' : 'Pieces in each package'}</span><input name="${inputName('unitsPerPackage')}" type="number" min="1" step="1" value="${units}" ${isLoose ? 'disabled' : ''} data-pc-units="${index}"></label>
+        ${field(inputName('condition'), 'Item condition', condition, 'text', conditionOptions)}
+        ${field(inputName('year'), 'Issue year / mintmark (optional)', existing && existing.year != null ? existing.year : '')}
+        <label class="pc-field" data-pc-package="${index}"${isLoose ? ' hidden' : ''}>Package / holder condition<select name="${inputName('packageCondition')}">${core.PACKAGE_CONDITIONS.map((value) => `<option value="${value}"${selectedOption(value, packageCondition)}>${value === 'intact' ? 'Original' : value[0].toUpperCase() + value.slice(1)}</option>`).join('')}</select></label>
+        ${finenessField(fineness, index)}
+      </div>
       <div class="pc-weight-fields"${customDetails ? '' : ' hidden'}>
+        <div class="pc-detail-section-title">Weight</div>
         <div class="pc-weight-grid">
           ${field(inputName('weightBasis'), 'Weight basis', weightBasis, 'text', [
             { value: 'fine', label: 'Fine metal content' },
@@ -850,16 +861,14 @@
         <small class="pc-weight-help" data-pc-weight-help="${index}">Gross weight accepts up to five decimal places. Fineness is applied when gross weight is selected.</small>
         ${Number(displayWeight) !== weightPerPiece ? '<small class="pc-weight-help">Weight shown rounded; the original is kept unless you change it.</small>' : ''}
       </div>
+      ${existing && !customDetails ? `<div class="pc-detail-section-title">Weight</div><div class="pc-detail-grid">
+        ${existing.grossOztPerPiece == null ? '' : `<div class="pc-detail-row"><span>Gross weight per piece</span><b>${escapeHtml(detailWeight(existing.grossOztPerPiece))}</b></div>`}
+        <div class="pc-detail-row"><span>Recorded fine weight per piece</span><b>${escapeHtml(detailWeight(existing.fineOztPerPiece))}</b></div>
+      </div>` : ''}
+      <div class="pc-detail-section-title">Purchase &amp; retail</div>
       <div class="pc-form-grid">
-        <label class="pc-field"><span data-pc-quantity-label="${index}">${form === 'loose' ? 'Loose pieces' : 'Number of packages'}</span><input name="${inputName('quantity')}" type="number" min="0" step="1" value="${quantity}"></label>
-        ${field(inputName('form'), 'Form', form, 'text', formOptions(form))}
-        <label class="pc-field"><span data-pc-units-label="${index}">${isLoose ? 'Pieces per package (loose)' : 'Pieces in each package'}</span><input name="${inputName('unitsPerPackage')}" type="number" min="1" step="1" value="${units}" ${isLoose ? 'disabled' : ''} data-pc-units="${index}"></label>
         ${moneyField(inputName('purchaseCostPerUnit'), form === 'loose' ? 'Cost per piece ($)' : 'Cost per package ($)', existing ? existing.purchaseCostPerUnit : '')}
-        ${field(inputName('condition'), 'Item condition', condition, 'text', conditionOptions)}
-        ${field(inputName('year'), 'Issue year / mintmark (optional)', existing && existing.year != null ? existing.year : '')}
-        ${finenessField(fineness, index)}
         ${field(inputName('purchaseDate'), 'Purchase date', existing ? existing.purchaseDate : new Date().toISOString().slice(0, 10), 'date')}
-        <label class="pc-field" data-pc-package="${index}"${isLoose ? ' hidden' : ''}>Package / holder condition<select name="${inputName('packageCondition')}">${core.PACKAGE_CONDITIONS.map((value) => `<option value="${value}"${selectedOption(value, packageCondition)}>${value === 'intact' ? 'Original' : value[0].toUpperCase() + value.slice(1)}</option>`).join('')}</select></label>
         ${moneyField(inputName('collectorValuePerUnit'), form === 'loose' ? 'Retail value per piece ($)' : 'Retail value per package ($)', existing ? existing.collectorValuePerUnit : '', `data-pc-retail-label="${index}"`)}
         ${premiumField(index, existing)}
         ${retailOverrideFields(index, existing)}
@@ -881,7 +890,7 @@
           ${field(inputName('gradingLabelId'), 'Certification / label ID', grading.labelId)}
         </div>
       </details>
-      <details class="pc-expand" data-pc-individual="${index}">
+      <details class="pc-expand" data-pc-individual="${index}"${mode === 'duplicate' && existing.serial ? ' open' : ''}>
         <summary>Issuer / serial</summary>
         <div class="pc-form-grid">
           ${field(inputName('issuer'), 'Issuer', existing ? existing.issuer || '' : '')}
@@ -904,18 +913,24 @@
     }
     const customWeight = mode === 'custom' || (!!existing && !existing.catalogItemId);
     const itemMarkup = source.map((item, index) => ownedItemForm(item, index, existing, mode)).join('');
-    const formMode = existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
-    const title = existing ? 'Edit Vault Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
-    const note = existing ? 'Edit the owned item record.' : mode === 'custom'
+    const formMode = mode === 'duplicate' ? 'duplicate' : existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
+    const title = mode === 'duplicate' ? 'Duplicate Vault Entry' : existing ? 'Edit Vault Entry' : mode === 'custom' ? 'Add Custom Item' : 'Record Basket as Owned';
+    const note = mode === 'duplicate' ? 'Edit the copied details before adding the item.' : existing ? 'Edit the owned item record.' : mode === 'custom'
       ? 'Enter the item details and purchase cost.'
       : 'Confirm actual quantities and per-unit costs. Checked lines are removed from the basket only after the Vault save succeeds.';
     show(title, `${source.length} item${source.length === 1 ? '' : 's'}`, `<form class="pc-record-form${formMode === 'custom' ? ' pc-custom-form' : ''}" data-pc-form="${formMode}" data-pc-custom-weight="${customWeight}" data-entry-id="${escapeHtml(existing ? existing.id : '')}">
       ${formMode === 'custom' ? '' : `<div class="pc-actions"><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>← Back</button></div>`}
       <div class="pc-note">${note}</div>
       ${itemMarkup}<div class="pc-error" data-pc-error hidden></div>
-      <div class="pc-actions"><button type="submit">${existing ? 'Save changes' : mode === 'custom' ? 'Add to Vault' : 'Save to Vault'}</button><button type="button" data-pc-action="back">Cancel</button></div>
+      <div class="pc-actions"><button type="submit">${formMode === 'duplicate' ? 'Add to Vault' : existing ? 'Save changes' : mode === 'custom' ? 'Add to Vault' : 'Save to Vault'}</button><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>Cancel</button></div>
     </form>`);
     if (formMode === 'custom') document.querySelector('#lpm .mcls').hidden = true;
+    if (formMode === 'duplicate') {
+      ['serial', 'assaySerial', 'gradingLabelId'].forEach((name) => {
+        const input = document.querySelector(`[name="${name}-0"]`);
+        if (input && input.value.trim()) input.classList.add('pc-copied-identifier');
+      });
+    }
     document.querySelectorAll('[data-pc-form] .pc-record-item').forEach(updateRetailPreview);
   }
 
@@ -1065,7 +1080,7 @@
     floorInput.placeholder = '';
     valueInput.placeholder = '';
     try {
-      const existing = form.dataset.pcForm === 'edit' ? entries.find((entry) => entry.id === form.dataset.entryId) : null;
+      const existing = ['edit', 'duplicate'].includes(form.dataset.pcForm) ? entries.find((entry) => entry.id === form.dataset.entryId) : null;
       const item = readEntryFromForm(form, index, existing, null, new Date().toISOString(), true);
       item.collectorValuePerUnit = null;
       const row = core.calculateHoldings([item], root.getCollectionSpotSnapshot()).rows[0];
@@ -1113,6 +1128,13 @@
         if (!existing) throw new Error('This Vault entry no longer exists.');
         const updated = readEntryFromForm(form, 0, existing, existing.batchId, now);
         await store.saveEntry(updated);
+      } else if (form.dataset.pcForm === 'duplicate') {
+        const existing = entries.find((entry) => entry.id === form.dataset.entryId);
+        if (!existing) throw new Error('The original Vault entry no longer exists.');
+        const batchId = makeId('batch');
+        const copied = readEntryFromForm(form, 0, existing, existing.batchId, now);
+        const created = core.validateEntry({ ...copied, id: makeId('entry'), batchId, createdAt: now, updatedAt: now });
+        await store.saveBatch([created], { id: batchId, createdAt: now, entryIds: [created.id] });
       } else if (form.dataset.pcForm === 'custom') {
         const batchId = makeId('batch');
         const created = readEntryFromForm(form, 0, null, batchId, now);
@@ -1170,16 +1192,14 @@
       </div>
       <div class="pc-detail-section-title">Item details</div>
       <div class="pc-detail-grid">
-        ${detailRow('Form / quantity', formQuantity(entry), true)}
         ${detailRow('Category', core.displayCategory(entry.category, entry.metal), true)}
         ${detailRow('Type', entry.type)}
         ${detailRow('Variant / series', entry.variant)}
-        ${detailRow('Issue year / mintmark', entry.year)}
+        ${detailRow('Form / quantity', formQuantity(entry), true)}
         ${detailRow('Condition', entry.condition)}
+        ${detailRow('Issue year / mintmark', entry.year)}
         ${detailRow('Packaging', packageText)}
         ${detailRow('Fineness', entry.fineness == null ? '' : finenessLabel(entry.fineness))}
-        ${detailRow('Issuer', entry.issuer)}
-        ${detailRow('Serial number', entry.serial)}
       </div>
       <div class="pc-detail-section-title">Weight</div>
       <div class="pc-detail-grid">
@@ -1202,8 +1222,9 @@
       ${resultRow && resultRow.retailSource === 'profile' ? '<p class="pc-note">Based on a common-issue profile; collectible and graded values may differ.</p>' : ''}
       ${entry.form === 'assay-card' || entry.assay.issuer || entry.assay.serial ? `<div class="pc-detail-section-title">Assay / card</div><div class="pc-detail-grid">${detailRow('Assay issuer', entry.assay.issuer)}${detailRow('Assay serial / number', entry.assay.serial)}</div>` : ''}
       ${entry.form === 'graded-holder' || entry.grading.service || entry.grading.grade || entry.grading.labelId ? `<div class="pc-detail-section-title">Grading</div><div class="pc-detail-grid">${detailRow('Grading service', entry.grading.service)}${detailRow('Grade', entry.grading.grade)}${detailRow('Certification / label ID', entry.grading.labelId, true)}</div>` : ''}
+      <div class="pc-detail-section-title">Issuer / serial</div><div class="pc-detail-grid">${detailRow('Issuer', entry.issuer)}${detailRow('Serial number', entry.serial)}</div>
       <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
-      <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button></div>
+      <div class="pc-actions">${batchButton}<button type="button" data-pc-action="edit" data-id="${escapeHtml(entry.id)}">Edit</button><button type="button" data-pc-action="duplicate" data-id="${escapeHtml(entry.id)}">Duplicate</button><button type="button" class="pc-danger" data-pc-action="delete" data-id="${escapeHtml(entry.id)}">Delete</button></div>
       <div class="pc-detail-pagination"><button type="button" data-pc-action="entry" data-id="${escapeHtml(previous ? previous.id : '')}"${previous ? '' : ' disabled'}>← Previous</button><span>Swipe to browse<br>${index + 1} of ${ordered.length}</span><button type="button" data-pc-action="entry" data-id="${escapeHtml(next ? next.id : '')}"${next ? '' : ' disabled'}>Next →</button></div>
     </div>`;
   }
@@ -1506,9 +1527,10 @@
     }
     if (action === 'merge' || action === 'replace') return applyImport(action);
     if (action === 'batch') return showBatch(button.dataset.id);
-    if (action === 'edit') {
+    if (action === 'edit' || action === 'duplicate') {
       const entry = entries.find((item) => item.id === button.dataset.id);
-      if (entry) showRecordForm([entry], entry);
+      if (entry) showRecordForm([entry], entry, action);
+      else throw new Error('This Vault entry no longer exists.');
       return;
     }
     if (action === 'delete') return deleteEntry(button.dataset.id);
@@ -1694,10 +1716,18 @@
   function resumeLockSession() {
     if (document.hidden || !lockEnabled || !unlockedUntil) return;
     if (Date.now() >= unlockedUntil) lockCollection();
-    else startLockSession();
   }
   document.addEventListener('visibilitychange', resumeLockSession);
   root.addEventListener('focus', resumeLockSession);
+  const modal = document.getElementById('lpm');
+  function noteVaultActivity(event) {
+    if (!event.isTrusted || document.hidden || !lockEnabled || !unlockedUntil ||
+        !modal.classList.contains('op') || !modal.classList.contains('pc-chrome')) return;
+    if (Date.now() >= unlockedUntil) lockCollection();
+    else startLockSession();
+  }
+  ['pointerdown', 'keydown', 'input', 'scroll', 'touchstart'].forEach((type) =>
+    modal.addEventListener(type, noteVaultActivity, true));
   document.querySelector('#lpm .mcls').addEventListener('click', (event) => {
     if (!document.getElementById('lpm').classList.contains('pc-chrome') || !modalContent.querySelector('[data-pc-detail]')) return;
     event.stopImmediatePropagation();
@@ -1793,6 +1823,7 @@
     }
   });
   modalContent.addEventListener('input', (event) => {
+    event.target.classList.remove('pc-copied-identifier');
     const editedNumber = event.target.closest('[data-pc-raw-number]');
     if (editedNumber) delete editedNumber.dataset.pcRawNumber;
     const input = event.target.closest('[data-pc-money]');
@@ -1816,23 +1847,7 @@
     onClick(event).catch((error) => show('Vault', 'Action failed', errorHtml(error)));
   });
 
-  const gsr = document.querySelector('.gsr');
   document.getElementById('vault').addEventListener('click', openPersonalCollection);
-  let keyboardOpened = false;
-  if (root.bindHold) root.bindHold(gsr, openPersonalCollection, 650);
-  gsr.addEventListener('click', () => {
-    if (!lpF && !keyboardOpened) openPersonalCollection();
-  });
-  gsr.addEventListener('keydown', (event) => {
-    if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
-      event.preventDefault();
-      keyboardOpened = true;
-      openPersonalCollection();
-    }
-  });
-  gsr.addEventListener('keyup', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') setTimeout(() => { keyboardOpened = false; }, 0);
-  });
 
   root.openPersonalCollection = openPersonalCollection;
   root.openPurchaseRecording = async function () {

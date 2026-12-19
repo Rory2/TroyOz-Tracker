@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const core = require('../collection-core.js');
+
+function harness() {
+  let now = Date.parse('2026-01-01T00:00:00Z');
+  let nextId = 0;
+  const timers = new Map();
+  const classes = new Set(['op', 'pc-chrome']);
+  const element = () => ({
+    listeners: new Map(),
+    classList: {
+      contains: name => classes.has(name),
+      add: (...names) => names.forEach(name => classes.add(name)),
+      remove: (...names) => names.forEach(name => classes.delete(name)),
+      toggle() {}
+    },
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(listener);
+    },
+    async dispatch(type, event = {}) {
+      await Promise.all((this.listeners.get(type) || []).map(listener => listener(event)));
+    },
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  });
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  const document = {
+    hidden: false,
+    getElementById: get,
+    querySelector: get,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    documentElement: element()
+  };
+  const saved = [];
+  const shown = [];
+  const window = {
+    CollectionCore: core,
+    CollectionStore: { async saveBatch(entries, batch) { saved.push({ entries, batch }); } },
+    CollectionLock: { saved: () => null },
+    crypto: { randomUUID: () => String(++nextId) },
+    addEventListener() {},
+    bindHold(target, callback) { target.addEventListener('hold', callback); },
+    renderCollectionShapes: () => '',
+    shwM(title) { shown.push(title); }
+  };
+  class ClockDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
+  const context = vm.createContext({
+    window, document, Date: ClockDate, console, lpF: false,
+    setTimeout(fn, delay) { const id = ++nextId; timers.set(id, { fn, at: now + delay }); return id; },
+    clearTimeout(id) { timers.delete(id); }
+  });
+  let source = fs.readFileSync(require.resolve('../collection-ui.js'), 'utf8');
+  source = source.replace('})(window);', `window.testHooks = {
+    setEntries(value) { entries = value; },
+    setLock(value) { lockEnabled = value; },
+    unlock: startLockSession,
+    activity: noteVaultActivity,
+    getDeadline() { return unlockedUntil; },
+    save: saveRecord,
+    skipOverview() { renderOverview = async () => {}; }
+  }; })(window);`);
+  vm.runInContext(source, context);
+  return {
+    hooks: window.testHooks, saved, shown, document, classes, get,
+    advance(ms) {
+      now += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) { timers.delete(id); timer.fn(); }
+      }
+    }
+  };
+}
+
+test('GSR does not open Vault on tap, hold or keyboard; the Vault button does', async () => {
+  const app = harness();
+  app.hooks.skipOverview();
+  const gsr = app.get('.gsr');
+  await gsr.dispatch('click');
+  await gsr.dispatch('hold');
+  await gsr.dispatch('keydown', { key: 'Enter', preventDefault() {} });
+  assert.equal(app.shown.length, 0);
+  await app.get('vault').dispatch('click');
+  assert.equal(app.shown.length, 1);
+  assert.match(app.shown[0], /Vault/);
+});
+
+test('duplicate creates a new independent entry and batch without changing its source', async () => {
+  const app = harness();
+  const original = core.validateEntry({
+    id: 'original', batchId: null, catalogItemId: null, name: 'Silver bar', metal: 'silver',
+    category: 'Silver Bars', type: 'Bar', variant: '', year: '', form: 'assay-card',
+    quantity: 1, unitsPerPackage: 1, fineOztPerPiece: 1, grossOztPerPiece: null, fineness: null,
+    purchaseCostPerUnit: 45, purchaseDate: '2025-01-15', condition: 'Unknown', sealed: true,
+    packageCondition: 'intact', collectorValuePerUnit: 50, collectorValueSource: null,
+    collectorValueAsOf: null, description: 'Note', issuer: 'Mint', serial: 'A1', toning: '',
+    assay: { issuer: 'Mint', serial: 'B1' }, grading: { service: '', grade: '', labelId: '' },
+    createdAt: '2025-01-15T00:00:00.000Z', updatedAt: '2025-01-15T00:00:00.000Z'
+  });
+  app.hooks.setEntries([original]);
+  app.hooks.skipOverview();
+  const values = {
+    form: 'assay-card', quantity: '1', unitsPerPackage: '1', collectorValuePerUnit: '50',
+    retailPremiumPct: '', retailFloorPerPiece: '', retailLowPct: '', retailHighPct: '',
+    packageCondition: 'intact', weightBasis: 'fine', weightUnit: 'ozt', weightPerPiece: '1',
+    fineness: '', serial: 'A2', issuer: 'Mint', year: '', metal: 'silver', catalogItemId: '',
+    name: 'Silver bar', category: 'Silver Bars', type: 'Bar', variant: '',
+    purchaseCostPerUnit: '45', purchaseDate: '2025-01-15', condition: 'Unknown',
+    collectorValueSource: '', collectorValueAsOf: '', description: 'Note', toning: '',
+    assayIssuer: 'Mint', assaySerial: 'B1'
+  };
+  const form = {
+    dataset: { pcForm: 'duplicate', entryId: original.id, pcCustomWeight: 'true' },
+    elements: { namedItem(name) { const key = name.replace(/-0$/, ''); return key in values ? { value: values[key], dataset: {} } : null; } },
+    querySelector() { return null; }
+  };
+  await app.hooks.save(form);
+  assert.equal(app.saved.length, 1);
+  const { entries, batch } = app.saved[0];
+  assert.equal(entries.length, 1);
+  assert.notEqual(entries[0].id, original.id);
+  assert.equal(entries[0].batchId, batch.id);
+  assert.equal(batch.entryIds[0], entries[0].id);
+  assert.equal(entries[0].serial, 'A2');
+  assert.equal(entries[0].assay.serial, 'B1');
+  assert.equal(original.serial, 'A1');
+  assert.equal(original.batchId, null);
+});
+
+test('active Vault interaction renews the deadline but hidden or inactive use does not', () => {
+  const app = harness();
+  app.hooks.setLock(true);
+  app.hooks.unlock();
+  const first = app.hooks.getDeadline();
+  app.advance(240000);
+  app.hooks.activity({ isTrusted: true });
+  assert.equal(app.hooks.getDeadline(), first + 240000);
+  app.advance(120000);
+  assert.notEqual(app.hooks.getDeadline(), 0);
+  app.document.hidden = true;
+  app.hooks.activity({ isTrusted: true });
+  app.classes.delete('op');
+  app.advance(180001);
+  assert.equal(app.hooks.getDeadline(), 0);
+});
