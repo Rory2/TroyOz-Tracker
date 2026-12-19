@@ -2120,6 +2120,23 @@ body:not(.logo-on) #lst {
     font-size: 13px
 }
 
+.pc-category-metal-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0
+}
+
+.pc-category-icons .ic.r {
+    width: 12px;
+    height: 12px
+}
+
+.pc-category-icons .ic.b {
+    width: 8px;
+    height: 14px
+}
+
 .pc-category-column.is-silver .pc-category-metal,
 .pc-category-column.is-silver .pc-category-row b {
     color: #38bdf8
@@ -2740,6 +2757,10 @@ body:not(.logo-on) #lst {
     flex-shrink: 0
 }
 
+.pc-item-icons[hidden] {
+    display: none
+}
+
 .pc-person-icon {
     width: 14px;
     height: 14px;
@@ -2859,6 +2880,26 @@ body:not(.logo-on) #lst {
     color: #fbbf24
 }
 
+.pc-detail-values .pc-entry-cost,
+.pc-detail-grid .pc-detail-row b.pc-entry-cost {
+    color: #94a3b8
+}
+
+.pc-detail-values .pc-entry-retail.is-ahead,
+.pc-detail-grid .pc-detail-row b.pc-entry-retail.is-ahead {
+    color: #4ade80
+}
+
+.pc-detail-values .pc-entry-retail.is-behind,
+.pc-detail-grid .pc-detail-row b.pc-entry-retail.is-behind {
+    color: #f87171
+}
+
+.pc-detail-values .pc-entry-retail.is-neutral,
+.pc-detail-grid .pc-detail-row b.pc-entry-retail.is-neutral {
+    color: var(--ts)
+}
+
 .pc-detail-section-title {
     padding: 8px 2px 2px;
     color: var(--pc-detail-accent);
@@ -2871,6 +2912,12 @@ body:not(.logo-on) #lst {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px
+}
+
+@media (min-width: 360px) {
+    .pc-detail-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr))
+    }
 }
 
 .pc-detail-grid .pc-detail-row {

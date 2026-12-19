@@ -80,7 +80,7 @@ The photo and IndexedDB browser test requires Chrome or Edge and Node's `WebSock
 
 The Vault stores holdings locally in browser-managed IndexedDB, separate from the basket. Use **Record as Owned** in the basket or **Add custom item** in the Vault to record quantities, cost, form, condition, fineness, and optional identifying details. Checked basket lines are removed only after a successful save. **Duplicate** creates a separate entry; review highlighted serial and certification numbers.
 
-The overview groups holdings by metal and category and shows melt, cost, and optional retail values. Melt uses the current spot prices and recorded fineness. Certain non-precious items, such as Buffalo nickels, appear under **Other** and are excluded from silver/gold ratios. Browse item details with a swipe or the Previous / Next buttons.
+The overview groups holdings by metal and category and shows melt, cost, and optional retail values. Melt uses the current spot prices and recorded fineness. Certain non-precious items, such as Buffalo nickels, appear under **Other** and are excluded from silver/gold ratios. Browse item details with a swipe or the Previous / Next buttons. Browser or device Back returns from an enlarged photo to its item, then to that item in the Vault list, when supported by the browser or app wrapper.
 
 ### Photos
 

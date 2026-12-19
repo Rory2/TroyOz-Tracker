@@ -44,13 +44,33 @@ function harness() {
   const shown = [];
   const errors = [];
   const local = new Map();
+  const listeners = new Map();
+  const states = [{ original: 'preserved' }];
+  let stateIndex = 0;
+  const history = {
+    get state() { return states[stateIndex]; },
+    pushState(state) { states.splice(++stateIndex, states.length, state); },
+    replaceState(state) { states[stateIndex] = state; },
+    back() { this.go(-1); },
+    go(delta) {
+      const next = stateIndex + delta;
+      if (next < 0 || next >= states.length) return;
+      stateIndex = next;
+      for (const listener of listeners.get('popstate') || []) listener({ state: this.state });
+    }
+  };
   const window = {
     CollectionCore: core,
     CollectionPhoto: { getPhotos() { return undefined; } },
     CollectionStore: { async saveBatch(entries, batch) { saved.push({ entries, batch }); } },
     CollectionLock: { saved: () => null },
     crypto: { randomUUID: () => String(++nextId) },
-    addEventListener() {},
+    history,
+    confirm: () => true,
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(listener);
+    },
     bindHold(target, callback) { target.addEventListener('hold', callback); },
     getCollectionItemShapes: entry => entry.shapes || [],
     renderCollectionShapes: shapes => shapes.map(shape => `<i>${shape}</i>`).join(''),
@@ -85,7 +105,18 @@ function harness() {
     show,
     entryCard,
     detailsMarkup,
+    categoryShapeIndex,
+    categoryShapeIcons,
     loadEntryThumbnail,
+    navigateToEntry,
+    writeItemHistory,
+    leaveItemHistory,
+    getHistoryView() { return historyView; },
+    setNavigationHandlers(detail, photo, overview) {
+      openEntry = detail;
+      openPhoto = photo;
+      returnToOwnedItem = overview;
+    },
     getThumbnailGeneration() { return thumbnailGeneration; },
     stopEntryThumbnails,
     setValuationRows(rows) { valuationRows = new Map(rows.map(row => [row.id, row])); },
@@ -93,7 +124,7 @@ function harness() {
   }; })(window);`);
   vm.runInContext(source, context);
   return {
-    hooks: window.testHooks, saved, shown, errors, document, classes, get, store: window.CollectionStore,
+    hooks: window.testHooks, saved, shown, errors, document, classes, get, store: window.CollectionStore, window, history,
     advance(ms) {
       now += ms;
       for (const [id, timer] of [...timers]) {
@@ -115,21 +146,71 @@ test('Vault header displays each owned shape in its own metal color', () => {
   assert.match(app.shown[0], /pc-item-icons is-au"><i>round<\/i><i>bar<\/i><\/span>/);
 });
 
+test('category icons reflect only shapes in each matching metal, type and variant', () => {
+  const app = harness();
+  app.hooks.setEntries([
+    { metal: 'silver', category: 'Bullion', type: 'Round', variant: 'A', name: 'Round', fineOztPerPiece: 1, shapes: ['round'] },
+    { metal: 'silver', category: 'Bullion', type: 'Bar', variant: '', name: 'Bar', fineOztPerPiece: 1, shapes: ['bar'] },
+    { metal: 'gold', category: 'Bullion', type: 'Round', variant: 'A', name: 'Round', fineOztPerPiece: 1, shapes: ['bar'] },
+    { metal: 'silver', category: '', type: 'U.S. Buffalo Nickel', variant: '', name: 'Nickel', fineOztPerPiece: 0, shapes: ['round'] }
+  ]);
+  const index = app.hooks.categoryShapeIndex();
+  const icons = filter => app.hooks.categoryShapeIcons(index, filter);
+  assert.match(icons({ metal: 'silver', category: 'Bullion' }), /<i>round<\/i><i>bar<\/i>/);
+  assert.match(icons({ metal: 'silver', category: 'Bullion', type: 'Round', hasVariant: true, variant: 'A' }), /<i>round<\/i>/);
+  assert.doesNotMatch(icons({ metal: 'silver', category: 'Bullion', type: 'Round' }), /<i>bar<\/i>/);
+  assert.match(icons({ metal: 'gold', category: 'Bullion' }), /is-au"[^>]*><i>bar<\/i>/);
+  assert.match(icons({ metal: 'other', category: 'Uncategorized' }), /is-other"[^>]*><i>round<\/i>/);
+});
+
+test('browser history returns photo to item to list and protects an unsaved edit', async () => {
+  const app = harness();
+  const visits = [];
+  app.hooks.setNavigationHandlers(
+    async id => { visits.push(`detail:${id}`); },
+    async (id, side) => { visits.push(`photo:${id}:${side}`); },
+    async id => { visits.push(`list:${id}`); }
+  );
+  await app.hooks.navigateToEntry('one');
+  await app.hooks.navigateToEntry('two');
+  app.hooks.writeItemHistory({ view: 'photo', id: 'two', side: 'front' });
+  app.history.back();
+  app.history.back();
+  assert.deepEqual(visits, ['detail:one', 'detail:two', 'detail:two', 'list:two']);
+  assert.equal(app.history.state.original, 'preserved');
+  app.history.go(1);
+  app.history.go(1);
+  assert.deepEqual(visits.slice(-2), ['detail:two', 'photo:two:front']);
+  app.history.back();
+  app.hooks.writeItemHistory({ view: 'form', id: 'two' }, true);
+  app.get('mlst').querySelector = selector => selector === '[data-pc-form]' ? {} : null;
+  app.window.confirm = () => false;
+  app.history.back();
+  assert.equal(app.history.state.bbVaultNavigation.view, 'form');
+  assert.equal(app.hooks.getHistoryView().view, 'form');
+  app.window.confirm = () => true;
+  app.history.back();
+  assert.equal(visits.at(-1), 'list:two');
+});
+
 test('owned-item thumbnails prefer front, fall back to back, and ignore stale results', async () => {
   const app = harness();
   const image = { hidden: true, hasAttribute(name) { return name === 'src' && !!this.src; } };
+  const icons = { hidden: false };
   const message = { hidden: true, textContent: '' };
   const card = {
     dataset: { id: 'one' }, isConnected: true,
-    querySelector() { return image; },
+    querySelector(selector) { return selector === '[data-pc-entry-icons]' ? icons : image; },
     closest() { return { querySelector() { return message; } }; }
   };
   app.store.getPhotos = async () => [{ side: 'back', data: 'back' }, { side: 'front', data: 'front' }];
   await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
   assert.equal(image.src, 'front');
   assert.equal(image.hidden, false);
+  assert.equal(icons.hidden, true);
   image.onerror();
   assert.equal(image.hidden, true);
+  assert.equal(icons.hidden, false);
   assert.match(message.textContent, /could not be displayed/);
   assert.equal(app.errors.length, 1);
   message.hidden = true;
@@ -138,12 +219,15 @@ test('owned-item thumbnails prefer front, fall back to back, and ignore stale re
   app.store.getPhotos = async () => [{ side: 'back', data: 'back' }];
   await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
   assert.equal(image.src, 'back');
+  assert.equal(icons.hidden, true);
   delete image.src;
   image.hidden = true;
+  icons.hidden = false;
   app.store.getPhotos = async () => [];
   await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
   assert.equal(image.hidden, true);
   assert.equal(image.src, undefined);
+  assert.equal(icons.hidden, false);
   app.store.getPhotos = async () => { throw new Error('Storage unavailable'); };
   await app.hooks.loadEntryThumbnail(card, app.hooks.getThumbnailGeneration());
   assert.match(message.textContent, /Storage unavailable/);

@@ -72,6 +72,10 @@
   let detailTransition = null;
   let thumbnailObserver = null;
   let thumbnailGeneration = 0;
+  let historySession = null;
+  let historyView = null;
+  let ignoreHistoryPop = false;
+  let navigationGeneration = 0;
   let requestId = 0;
   let lockEnabled = false;
   let lockStateError = null;
@@ -457,7 +461,7 @@
     return `<button type="button" class="pc-entry ${metalClass}" data-pc-action="entry" data-id="${escapeHtml(entry.id)}">
       <img class="pc-entry-thumbnail" data-pc-thumbnail alt="" hidden>
       <span class="pc-entry-main">
-        <span class="pc-entry-head"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.renderCollectionShapes(root.getCollectionItemShapes(entry))}</span><b>${escapeHtml(entry.name)}</b></span>
+        <span class="pc-entry-head"><span class="pc-item-icons ${metalClass}" data-pc-entry-icons aria-hidden="true">${root.renderCollectionShapes(root.getCollectionItemShapes(entry))}</span><b>${escapeHtml(entry.name)}</b></span>
         <span class="pc-entry-meta">${escapeHtml(`${quantity}${packageLabel}${packageCount}${individual ? ` · ${individual}` : ''}`)}</span>
       </span>
       <span class="pc-entry-values" aria-label="Melt ${row ? currency(row.melt) : 'unavailable'}, cost ${currency(cost)}, estimated retail ${retail}">
@@ -493,11 +497,42 @@
       (!left.hasVariant || (left.variant || '') === (right.variant || ''));
   }
 
-  function breakdownNodeMarkup(node, level, metal, category, type) {
+  function shapeFilterKey(filter) {
+    return JSON.stringify([filter.metal, filter.category || null, filter.type || null, filter.hasVariant ? filter.variant || '' : null]);
+  }
+
+  function categoryShapeIndex() {
+    const index = new Map();
+    entries.forEach((entry) => {
+      const metal = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'other' : entry.metal;
+      const category = core.canonicalCategory(entry.category.trim(), entry.metal) || 'Uncategorized';
+      const type = entry.type.trim() || entry.name.trim() || 'Unnamed holding';
+      const variant = entry.variant.trim();
+      const shapes = root.getCollectionItemShapes(entry);
+      [
+        { metal }, { metal, category }, { metal, category, type },
+        { metal, category, type, hasVariant: true, variant }
+      ].forEach((filter) => {
+        const key = shapeFilterKey(filter);
+        if (!index.has(key)) index.set(key, new Set());
+        shapes.forEach((shape) => index.get(key).add(shape));
+      });
+    });
+    return index;
+  }
+
+  function categoryShapeIcons(index, filter) {
+    const available = index.get(shapeFilterKey(filter));
+    if (!available) return '';
+    const shapes = ['round', 'bar'].filter((shape) => available.has(shape));
+    const metalClass = filter.metal === 'gold' ? 'is-au' : filter.metal === 'other' ? 'is-other' : 'is-ag';
+    return `<span class="pc-item-icons pc-category-icons ${metalClass}" aria-hidden="true">${root.renderCollectionShapes(shapes)}</span>`;
+  }
+
+  function breakdownNodeMarkup(node, level, metal, category, type, shapeIndex) {
     const counts = formCountSummary(node.formCounts);
     const value = categoryValues(node);
     const label = escapeHtml(level === 0 ? core.displayCategory(node.label, metal) : node.label);
-    const name = `<span class="pc-category-name"><span class="pc-category-label">${label}</span><small>${escapeHtml(counts)}</small></span>`;
     const filter = {
       metal,
       category: level === 0 ? node.label : category,
@@ -505,6 +540,7 @@
       hasVariant: level === 2,
       variant: level === 2 && !node.unclassified ? node.label : ''
     };
+    const name = `<span class="pc-category-name">${categoryShapeIcons(shapeIndex, filter)}<span class="pc-category-label">${label}</span><small>${escapeHtml(counts)}</small></span>`;
     const filterLevel = level === 0 ? 'category' : level === 1 ? 'type' : 'variant';
     const selected = filterMatches(collectionFilter, filter);
     const filterAttrs = filterAttributes(filter, filterLevel);
@@ -522,7 +558,7 @@
           <span class="pc-category-caret" aria-hidden="true">›</span>
         </button>
       </div>
-      <div class="pc-category-children" id="${panelId}" hidden>${node.children.map((child) => breakdownNodeMarkup(child, level + 1, metal, filter.category, filter.type)).join('')}</div>
+      <div class="pc-category-children" id="${panelId}" hidden>${node.children.map((child) => breakdownNodeMarkup(child, level + 1, metal, filter.category, filter.type, shapeIndex)).join('')}</div>
     </div>`;
   }
 
@@ -569,6 +605,7 @@
 
   function categoryMarkup(result) {
     const breakdown = result.breakdown;
+    const shapeIndex = categoryShapeIndex();
     const marketStatus = profitClass(result.combined.retailValue, result.combined.cost,
       result.combined.entries > 0 && result.combined.retailEntries === result.combined.entries);
     const categoryColumn = (metal, label) => {
@@ -577,10 +614,10 @@
       const metalFilter = { metal, category: null, type: null, hasVariant: false, variant: '' };
       return `<section class="pc-category-column is-${metal}${selected ? ' is-active' : ''}${collectionFilter && !selected ? ' is-inactive' : ''}">
         <button type="button" class="pc-category-metal${filterMatches(collectionFilter, metalFilter) ? ' is-selected' : ''}" ${filterAttributes(metalFilter, 'metal')} aria-pressed="${filterMatches(collectionFilter, metalFilter)}">
-          <span>${label}</span>${categoryValues(result.totals[metal])}
+          <span class="pc-category-metal-name">${categoryShapeIcons(shapeIndex, metalFilter)}<span>${label}</span></span>${categoryValues(result.totals[metal])}
         </button>
         <div class="pc-category-items">${rows.length
-          ? rows.map((row) => breakdownNodeMarkup(row, 0, metal, null, null)).join('')
+          ? rows.map((row) => breakdownNodeMarkup(row, 0, metal, null, null, shapeIndex)).join('')
           : '<div class="pc-category-empty">No holdings</div>'}</div>
       </section>`;
     };
@@ -595,16 +632,21 @@
     </section>`;
   }
 
-  async function renderOverview() {
+  async function renderOverview(fromHistory = false, generation = null) {
+    if (!fromHistory) generation = ++navigationGeneration;
     await loadCollection();
+    if (generation !== null && generation !== navigationGeneration) return;
     let result;
     try {
       result = await calculateInWorker();
     } catch (error) {
+      if (generation !== null && generation !== navigationGeneration) return;
       valuationRows = new Map();
       show('Vault', 'Valuation unavailable', `${errorHtml(error)}<div class="pc-actions"><button type="button" data-pc-action="retry">Retry valuation</button></div>${entryResultsMarkup()}`);
+      if (!fromHistory) leaveItemHistory();
       return;
     }
+    if (generation !== null && generation !== navigationGeneration) return;
     valuationRows = new Map(result.rows.map((row) => [row.id, row]));
     breakdownPanelId = 0;
     show('Vault', `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`, `${summaryMarkup(result)}${backupReminderMarkup()}
@@ -616,6 +658,7 @@
       <div class="pc-actions"><button type="button" data-pc-action="${lockEnabled ? 'disable-lock' : 'enable-lock'}">${lockEnabled ? 'Disable device lock' : 'Enable device lock'}</button></div>
       <p class="pc-note">Device lock uses a passkey and does not encrypt the Vault. Export a backup before enabling it.</p><div data-pc-lock-status role="status"></div>`);
     syncCategoryOrder();
+    if (!fromHistory) leaveItemHistory();
   }
 
   function entryListMarkup() {
@@ -683,12 +726,15 @@
       }
       const photo = photos.find((item) => item.side === 'front') || photos.find((item) => item.side === 'back');
       if (photo) {
+        const icons = card.querySelector('[data-pc-entry-icons]');
         image.onerror = () => {
           image.hidden = true;
+          if (icons) icons.hidden = false;
           reportThumbnailError(card, generation, new Error('The saved photo could not be displayed.'));
         };
         image.src = photo.data;
         image.hidden = false;
+        if (icons) icons.hidden = true;
       }
     } catch (error) {
       reportThumbnailError(card, generation, error);
@@ -1044,6 +1090,7 @@
   }
 
   async function showRecordForm(items, existing, mode) {
+    const generation = navigationGeneration;
     const source = existing ? [existing] : items;
     if (!source.length) {
       show('Record as Owned', 'Basket empty', '<div class="pc-empty">Add catalog items to the basket before recording a purchase.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
@@ -1053,6 +1100,7 @@
     const itemMarkup = source.map((item, index) => ownedItemForm(item, index, existing, mode)).join('');
     const formMode = mode === 'duplicate' ? 'duplicate' : existing ? 'edit' : mode === 'custom' ? 'custom' : 'record';
     const photos = formMode === 'edit' ? await store.getPhotos(existing.id) : [];
+    if (generation !== navigationGeneration) return;
     if (lockEnabled && Date.now() >= unlockedUntil) {
       lockCollection();
       return;
@@ -1061,6 +1109,7 @@
     const note = mode === 'duplicate' ? 'Edit the copied details before adding the item.' : existing ? 'Edit the owned item record.' : mode === 'custom'
       ? 'Enter the item details and purchase cost.'
       : 'Confirm actual quantities and per-unit costs. Checked lines are removed from the basket only after the Vault save succeeds.';
+    if (existing && currentItemHistory()) writeItemHistory({ view: 'form', id: existing.id }, true);
     show(title, `${source.length} item${source.length === 1 ? '' : 's'}`, `<form class="pc-record-form${formMode === 'custom' ? ' pc-custom-form' : ''}" data-pc-form="${formMode}" data-pc-custom-weight="${customWeight}" data-entry-id="${escapeHtml(existing ? existing.id : '')}">
       ${formMode === 'custom' ? '' : `<div class="pc-actions"><button type="button" data-pc-action="${existing ? 'entry' : 'back'}"${existing ? ` data-id="${escapeHtml(existing.id)}"` : ''}>← Back</button></div>`}
       <div class="pc-note">${note}</div>
@@ -1329,7 +1378,7 @@
     const batchButton = siblings.length ? `<button type="button" data-pc-action="batch" data-id="${escapeHtml(entry.batchId)}">View ${siblings.length} other entr${siblings.length === 1 ? 'y' : 'ies'} added at the same time</button>` : '';
     const packageText = entry.form === 'loose' ? 'Not applicable' : entry.packageCondition === 'intact' ? 'Original' : `${entry.packageCondition[0].toUpperCase()}${entry.packageCondition.slice(1)}`;
     const displayValue = (value) => escapeHtml(value || 'Undefined');
-    const detailRow = (label, value, wide = false) => `<div class="pc-detail-row${wide ? ' is-wide' : ''}"><span>${label}</span><b>${displayValue(value)}</b></div>`;
+    const detailRow = (label, value, wide = false, valueClass = '') => `<div class="pc-detail-row${wide ? ' is-wide' : ''}"><span>${label}</span><b${valueClass ? ` class="${valueClass}"` : ''}>${displayValue(value)}</b></div>`;
     const ordered = entries.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const index = ordered.findIndex((item) => item.id === entry.id);
     const previous = ordered[index - 1];
@@ -1339,12 +1388,15 @@
     const pieceWeight = entry.grossOztPerPiece == null ? entry.fineOztPerPiece : entry.grossOztPerPiece;
     const weightParts = detailWeight(pieceWeight, preferredWeightUnit(entry)).split(' · ');
     const unitLabel = entry.form === 'loose' ? 'piece' : 'package';
+    const cost = resultRow ? resultRow.cost : entry.purchaseCostPerUnit * entry.quantity;
+    const retail = resultRow ? resultRow.retailValue : entry.collectorValuePerUnit == null ? null : entry.collectorValuePerUnit * entry.quantity;
+    const retailClass = `pc-entry-retail ${profitClass(retail, cost, retail != null)}`;
     return `<div class="pc-detail ${metalClass}" data-pc-detail="${escapeHtml(entry.id)}">
       <div class="pc-detail-values">
         <div><span>${grossWeight == null ? 'Fine' : 'Gross'} / piece</span><b>${escapeHtml(weightParts[0])}</b><small>${escapeHtml(weightParts[1])}</small></div>
         <div><span>Current melt</span><b>${resultRow ? currency(resultRow.melt) : 'Unavailable'}</b></div>
-        <div><span>Purchase cost</span><b>${currency(resultRow ? resultRow.cost : entry.purchaseCostPerUnit * entry.quantity)}</b></div>
-        <div><span>Estimated retail${resultRow && resultRow.retailSource === 'manual' ? ' (manual)' : ''}</span><b>${resultRow ? retailText(resultRow.retailLow, resultRow.retailHigh, resultRow.retailSource === 'manual') : entry.collectorValuePerUnit == null ? 'Unavailable' : currency(entry.collectorValuePerUnit * entry.quantity)}</b></div>
+        <div><span>Purchase cost</span><b class="pc-entry-cost">${currency(cost)}</b></div>
+        <div><span>Estimated retail${resultRow && resultRow.retailSource === 'manual' ? ' (manual)' : ''}</span><b class="${retailClass}">${resultRow ? retailText(resultRow.retailLow, resultRow.retailHigh, resultRow.retailSource === 'manual') : entry.collectorValuePerUnit == null ? 'Unavailable' : currency(entry.collectorValuePerUnit * entry.quantity)}</b></div>
       </div>
       <div class="pc-detail-section-title">Item details</div>
       <div class="pc-detail-grid">
@@ -1370,9 +1422,9 @@
       <div class="pc-description"><b>Notes</b><span>${displayValue([entry.description, entry.toning ? `Toning: ${entry.toning}` : ''].filter(Boolean).join(' · '))}</span></div>
       <div class="pc-detail-section-title">Purchase &amp; retail</div>
       <div class="pc-detail-grid">
-        ${detailRow(`Cost per ${unitLabel}`, currency(entry.purchaseCostPerUnit))}
+        ${detailRow(`Cost per ${unitLabel}`, currency(entry.purchaseCostPerUnit), false, 'pc-entry-cost')}
         ${detailRow('Purchase date', entry.purchaseDate)}
-        ${entry.collectorValuePerUnit == null ? '' : detailRow(`Retail value per ${unitLabel}`, currency(entry.collectorValuePerUnit))}
+        ${entry.collectorValuePerUnit == null ? '' : detailRow(`Retail value per ${unitLabel}`, currency(entry.collectorValuePerUnit), false, retailClass)}
         ${entry.retailPremiumPct != null ? detailRow('Premium adjustment', detailPercent(entry.retailPremiumPct)) : ''}
         ${entry.retailFloorPerPiece != null ? detailRow('Retail floor override per piece', currency(entry.retailFloorPerPiece)) : ''}
         ${entry.retailLowPct != null ? detailRow('Custom premium range', `${detailPercent(entry.retailLowPct)} – ${detailPercent(entry.retailHighPct)}`) : ''}
@@ -1386,17 +1438,62 @@
     </div>`;
   }
 
-  async function openEntry(id) {
+  const ITEM_HISTORY_KEY = 'bbVaultNavigation';
+
+  function currentItemHistory(state = root.history.state) {
+    const marker = state && typeof state === 'object' && state[ITEM_HISTORY_KEY];
+    return marker && marker.session === historySession && historySession ? marker : null;
+  }
+
+  function writeItemHistory(view, replace = false) {
+    if (!historySession) historySession = makeId('vault-navigation');
+    const current = root.history.state;
+    const state = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+    const marker = { ...view, session: historySession };
+    state[ITEM_HISTORY_KEY] = marker;
+    root.history[replace ? 'replaceState' : 'pushState'](state, '');
+    historyView = marker;
+  }
+
+  function leaveItemHistory() {
+    const marker = currentItemHistory();
+    if (marker) {
+      const state = { ...root.history.state };
+      delete state[ITEM_HISTORY_KEY];
+      root.history.replaceState(state, '');
+    }
+    historyView = null;
+  }
+
+  async function returnToOwnedItem(id, generation) {
+    const entry = entries.find((item) => item.id === id);
+    if (entry && (!collectionFilter || !entryMatchesFilter(entry, collectionFilter))) {
+      const metal = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'other' : entry.metal;
+      collectionFilter = { metal, category: null, type: null, hasVariant: false, variant: '' };
+    }
+    await renderOverview(true, generation);
+    if (generation !== navigationGeneration || (lockEnabled && Date.now() >= unlockedUntil)) return;
+    const card = Array.from(modalContent.querySelectorAll('[data-pc-entry-results] .pc-entry'))
+      .find((item) => item.dataset.id === id);
+    if (card) {
+      card.scrollIntoView({ block: 'nearest' });
+      card.focus({ preventScroll: true });
+    }
+  }
+
+  async function openEntry(id, generation = navigationGeneration) {
     const entry = entries.find((item) => item.id === id);
     if (!entry) {
       show('Vault entry', 'Not found', '<div class="pc-error" role="alert">This entry is no longer available.</div><div class="pc-actions"><button type="button" data-pc-action="back">Back to Vault</button></div>');
       return;
     }
     const photos = await store.getPhotos(id);
+    if (generation !== navigationGeneration) return;
     if (lockEnabled && Date.now() >= unlockedUntil) {
       lockCollection();
       return;
     }
+    if (!modal.classList.contains('op') || !modal.classList.contains('pc-chrome')) return;
     const metalClass = core.matchesCollectionFilter(entry, { metal: 'other' }) ? 'is-other' : entry.metal === 'gold' ? 'is-au' : 'is-ag';
     const title = `<span class="pc-item-heading ${metalClass}"><span class="pc-item-icons ${metalClass}" aria-hidden="true">${root.getCollectionItemIcons(entry)}</span><span>${escapeHtml(entry.name)}</span></span>`;
     const badge = `${entry.metal} · ${formName(entry.form)}`;
@@ -1404,6 +1501,7 @@
     document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to Vault');
     document.querySelector('#lpm .mcrd').scrollTop = 0;
     const detail = modalContent.querySelector('[data-pc-detail]');
+    if (!detail) return;
     try {
       const result = await calculateInWorker();
       if (!detail.isConnected || !document.getElementById('lpm').classList.contains('op')) return;
@@ -1415,6 +1513,38 @@
         detail.insertAdjacentHTML('afterbegin', errorHtml(error));
       }
     }
+  }
+
+  async function navigateToEntry(id) {
+    const marker = currentItemHistory();
+    if (marker && marker.view === 'photo' && marker.id === id) {
+      root.history.back();
+      return;
+    }
+    writeItemHistory({ view: 'detail', id }, !!marker);
+    const generation = ++navigationGeneration;
+    await openEntry(id, generation);
+  }
+
+  async function openPhoto(id, side, fromHistory = false, generation = ++navigationGeneration) {
+    const photos = await store.getPhotos(id);
+    if (generation !== navigationGeneration) return;
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      lockCollection();
+      return;
+    }
+    if (!modal.classList.contains('op') || !modal.classList.contains('pc-chrome')) return;
+    const photo = photos.find((item) => item.side === side);
+    if (!photo) throw new Error('This photo is no longer available.');
+    if (!fromHistory) {
+      const marker = currentItemHistory();
+      if (!marker || marker.view !== 'detail' || marker.id !== id) {
+        writeItemHistory({ view: 'detail', id }, !!marker);
+      }
+      writeItemHistory({ view: 'photo', id, side });
+    }
+    show(`${photo.side === 'front' ? 'Front' : 'Back'} photo`, 'Vault', `<img class="pc-photo-large" src="${escapeHtml(photo.data)}" alt="${escapeHtml(photo.side)} photo"><div class="pc-actions"><button type="button" data-pc-action="entry" data-id="${escapeHtml(id)}">Back to item</button></div>`);
+    document.querySelector('#lpm .mcls').setAttribute('aria-label', 'Back to item');
   }
 
   function showBatch(batchId) {
@@ -1676,18 +1806,8 @@
       return;
     }
     if (action === 'add-custom') return showCustomItemForm();
-    if (action === 'entry') return openEntry(button.dataset.id);
-    if (action === 'view-photo') {
-      const photos = await store.getPhotos(button.dataset.id);
-      if (lockEnabled && Date.now() >= unlockedUntil) {
-        lockCollection();
-        return;
-      }
-      const photo = photos.find(item => item.side === button.dataset.side);
-      if (!photo) throw new Error('This photo is no longer available.');
-      show(`${photo.side === 'front' ? 'Front' : 'Back'} photo`, 'Vault', `<img class="pc-photo-large" src="${escapeHtml(photo.data)}" alt="${escapeHtml(photo.side)} photo"><div class="pc-actions"><button type="button" data-pc-action="entry" data-id="${escapeHtml(button.dataset.id)}">Back to item</button></div>`);
-      return;
-    }
+    if (action === 'entry') return navigateToEntry(button.dataset.id);
+    if (action === 'view-photo') return openPhoto(button.dataset.id, button.dataset.side);
     if (action === 'clear-filter') {
       collectionFilter = null;
       updateCollectionFilterView();
@@ -1914,10 +2034,61 @@
   ['pointerdown', 'keydown', 'input', 'scroll', 'touchstart'].forEach((type) =>
     modal.addEventListener(type, noteVaultActivity, true));
   document.querySelector('#lpm .mcls').addEventListener('click', (event) => {
-    if (!document.getElementById('lpm').classList.contains('pc-chrome') || !modalContent.querySelector('[data-pc-detail]')) return;
+    if (!document.getElementById('lpm').classList.contains('pc-chrome')) return;
+    const marker = currentItemHistory();
+    const detail = modalContent.querySelector('[data-pc-detail]');
+    if (!detail && !(marker && marker.view === 'photo')) return;
     event.stopImmediatePropagation();
-    renderOverview().catch((error) => show('Vault', 'Storage error', errorHtml(error)));
+    if (marker) root.history.back();
+    else {
+      const generation = ++navigationGeneration;
+      returnToOwnedItem(detail.dataset.pcDetail, generation).catch((error) => show('Vault', 'Storage error', errorHtml(error)));
+    }
   }, true);
+  root.addEventListener('popstate', (event) => {
+    if (ignoreHistoryPop) {
+      ignoreHistoryPop = false;
+      return;
+    }
+    const previous = historyView;
+    const target = currentItemHistory(event.state);
+    if (!previous && !target) return;
+    if (!modal.classList.contains('op') || !modal.classList.contains('pc-chrome')) {
+      historyView = null;
+      return;
+    }
+    const previousDepth = previous ? previous.view === 'photo' ? 2 : 1 : 0;
+    const targetDepth = target ? target.view === 'photo' ? 2 : 1 : 0;
+    const restorePrevious = () => {
+      const delta = previousDepth - targetDepth;
+      if (delta) {
+        ignoreHistoryPop = true;
+        root.history.go(delta);
+      }
+    };
+    if (lockEnabled && Date.now() >= unlockedUntil) {
+      restorePrevious();
+      lockCollection();
+      return;
+    }
+    if (modalContent.querySelector('[data-pc-form]') && !root.confirm('Leave this form? Unsaved changes will be lost.')) {
+      restorePrevious();
+      return;
+    }
+    historyView = target;
+    const generation = ++navigationGeneration;
+    let task;
+    if (target && target.view === 'photo') task = openPhoto(target.id, target.side, true, generation);
+    else if (target) {
+      if (target.view === 'form') writeItemHistory({ view: 'detail', id: target.id }, true);
+      task = openEntry(target.id, generation);
+    } else if (previous) task = returnToOwnedItem(previous.id, generation);
+    if (task) task.catch((error) => {
+      if (generation === navigationGeneration && modal.classList.contains('op') && modal.classList.contains('pc-chrome')) {
+        show('Vault', 'Navigation failed', errorHtml(error));
+      }
+    });
+  });
   modalContent.addEventListener('click', (event) => { onClick(event).catch((error) => show('Vault', 'Action failed', errorHtml(error))); });
   let detailSwipe = null;
   modalContent.addEventListener('touchstart', (event) => {
